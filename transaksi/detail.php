@@ -443,7 +443,7 @@ require_once __DIR__ . '/../includes/header_admin.php';
 <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
 
     <!-- Kiri (7 Kolom): Daftar Jaminan Tersimpan + Form 3 Baris Jaminan -->
-    <div class="card-admin xl:col-span-7">
+    <div id="panelJaminanFisik" class="card-admin xl:col-span-7">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div>
                 <h2 class="text-base font-bold text-[#111111]">Jaminan Identitas Fisik</h2>
@@ -644,7 +644,7 @@ require_once __DIR__ . '/../includes/header_admin.php';
     </div>
 
     <!-- Kanan (5 Kolom): Panel Tindakan Status Transaksi & Pembayaran -->
-    <div class="card-admin xl:col-span-5 flex flex-col justify-between">
+    <div id="panelTindakanAdmin" class="card-admin xl:col-span-5 flex flex-col justify-between">
         <div>
             <div class="flex items-center justify-between mb-1">
                 <h2 class="text-base font-bold text-[#111111]">Tindakan Admin</h2>
