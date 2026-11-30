@@ -4,6 +4,7 @@ require_once __DIR__ . '/../includes/helpers.php';
 require_once __DIR__ . '/../includes/csrf.php';
 require_once __DIR__ . '/../includes/ketersediaan.php';
 require_once __DIR__ . '/../includes/koneksi.php';
+require_once __DIR__ . '/../includes/whatsapp.php';
 
 wajib_login();
 
@@ -11,6 +12,16 @@ $idTransaksi = ambil_int('id', 'get');
 if ($idTransaksi === null) {
     flash_set('error', 'ID transaksi tidak valid.');
     redirect('transaksi/list.php');
+}
+
+// Deteksi asal halaman rujukan (referrer)
+$refAsal = trim((string) ($_GET['ref'] ?? ''));
+if ($refAsal === 'dashboard') {
+    $urlKembaliDaftar = base_url('dashboard/index.php');
+    $labelKembaliDaftar = '&larr; Kembali ke Dashboard';
+} else {
+    $urlKembaliDaftar = base_url('transaksi/list.php');
+    $labelKembaliDaftar = '&larr; Kembali ke Daftar';
 }
 
 try {
@@ -176,6 +187,16 @@ $badgeStatusTrans = match ($statusTrans) {
     default               => 'badge-normal',
 };
 
+// Ambil session kirim WA jika baru saja disetujui
+$waAutoKirim = null;
+if (!empty($_SESSION['kirim_wa_invoice'])) {
+    $waAutoKirim = $_SESSION['kirim_wa_invoice'];
+    unset($_SESSION['kirim_wa_invoice']);
+}
+
+// Link WA invoice (dapat dikirim kapan saja oleh admin jika status sudah disetujui / aktif)
+$linkWaInvoice = buat_link_wa_invoice($transaksi, $daftarBarang);
+
 $judul_halaman = 'Detail Transaksi ' . $kodeOrder;
 require_once __DIR__ . '/../includes/header_admin.php';
 ?>
@@ -205,14 +226,36 @@ require_once __DIR__ . '/../includes/header_admin.php';
     </div>
 
     <div class="flex items-center gap-2">
+        <?php if ($statusTrans === 'disewa' && !empty($transaksi['no_telepon'])): ?>
+            <?php
+            // Siapkan ringkasan daftar barang untuk reminder
+            $arrNamaB = array_map(fn($it) => $it['nama_barang'], $daftarBarang);
+            $strBarang = implode(', ', $arrNamaB);
+            $dataReminder = array_merge($transaksi, ['daftar_barang' => $strBarang]);
+            $linkWaKembali = buat_link_wa_reminder_kembali($dataReminder);
+            ?>
+            <?php if (!empty($linkWaKembali)): ?>
+                <a href="<?= e($linkWaKembali) ?>"
+                   target="_blank"
+                   rel="noopener noreferrer"
+                   class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-full bg-amber-600 hover:bg-amber-700 text-white shadow-sm transition-colors"
+                   title="Kirim Pesan Pengingat Pengembalian Unit via WhatsApp">
+                    <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
+                        <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766 0-3.18-2.587-5.771-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.007c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.394.86.174.086.275.072.376-.043.101-.116.433-.506.549-.68.116-.173.231-.145.39-.086s1.011.477 1.184.564.289.13.332.202c.043.073.043.419-.101.824z"/>
+                        <path fill-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 1.93.547 3.731 1.494 5.263L2 22l4.871-1.45a9.98 9.98 0 005.129 1.467c5.523 0 10-4.484 10-10.017C22 6.484 17.523 2 12 2zm0 18.2c-1.637 0-3.155-.494-4.422-1.341l-.317-.213-2.89.859.773-2.825-.231-.334A8.17 8.17 0 013.8 12.017C3.8 7.486 7.478 3.8 12 3.8c4.521 0 8.2 3.686 8.2 8.217 0 4.53-3.679 8.183-8.2 8.183z" clip-rule="evenodd"/>
+                    </svg>
+                    <span>Ingatkan Pengembalian WA</span>
+                </a>
+            <?php endif; ?>
+        <?php endif; ?>
         <?php if ($statusTrans === 'disewa'): ?>
-            <a href="<?= e(base_url('pengembalian/kembali.php?id=' . $idTransaksi)) ?>"
+            <a href="<?= e(base_url('pengembalian/kembali.php?id=' . $idTransaksi . ($refAsal ? '&ref=' . urlencode($refAsal) : ''))) ?>"
                class="btn-utama">
                 ↩ Proses Pengembalian Barang
             </a>
         <?php endif; ?>
-        <a href="<?= e(base_url('transaksi/list.php')) ?>" class="btn-sekunder">
-            &larr; Kembali ke Daftar
+        <a href="<?= e($urlKembaliDaftar) ?>" class="btn-sekunder">
+            <?= $labelKembaliDaftar ?>
         </a>
     </div>
 </div>
@@ -723,3 +766,53 @@ require_once __DIR__ . '/../includes/header_admin.php';
 </div>
 
 <?php require_once __DIR__ . '/../includes/footer_admin.php'; ?>
+
+<?php if ($waAutoKirim && !empty($waAutoKirim['link'])): ?>
+<!-- Modal Pop-up Kirim WA Otomatis Pasca Setujui (Diletakkan di luar kontainer flex utama agar overlay menutupi seluruh layar termasuk sidebar) -->
+<div id="modalWaInvoice" class="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fade-in">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl relative text-center">
+        <!-- Icon WhatsApp -->
+        <div class="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-4">
+            <svg class="w-9 h-9 fill-current" viewBox="0 0 24 24">
+                <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766 0-3.18-2.587-5.771-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.007c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.394.86.174.086.275.072.376-.043.101-.116.433-.506.549-.68.116-.173.231-.145.39-.086s1.011.477 1.184.564.289.13.332.202c.043.073.043.419-.101.824z"/>
+                <path fill-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 1.93.547 3.731 1.494 5.263L2 22l4.871-1.45a9.98 9.98 0 005.129 1.467c5.523 0 10-4.484 10-10.017C22 6.484 17.523 2 12 2zm0 18.2c-1.637 0-3.155-.494-4.422-1.341l-.317-.213-2.89.859.773-2.825-.231-.334A8.17 8.17 0 013.8 12.017C3.8 7.486 7.478 3.8 12 3.8c4.521 0 8.2 3.686 8.2 8.217 0 4.53-3.679 8.183-8.2 8.183z" clip-rule="evenodd"/>
+            </svg>
+        </div>
+
+        <h3 class="text-lg font-bold text-gray-900 mb-1">Pesanan Berhasil Disetujui!</h3>
+        <p class="text-xs text-gray-500 mb-5 leading-relaxed">
+            Kirimkan invoice resmi dan rincian pemesanan ke WhatsApp Customer: <br>
+            <strong class="text-gray-800"><?= e($waAutoKirim['nama_penyewa']) ?></strong> (<?= e($waAutoKirim['no_telepon']) ?>).
+        </p>
+
+        <div class="flex flex-col gap-2.5">
+            <a id="btnBukaWaAuto"
+               href="<?= e($waAutoKirim['link']) ?>"
+               target="_blank"
+               rel="noopener noreferrer"
+               class="w-full py-2.5 px-4 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-all flex items-center justify-center gap-2">
+                <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
+                    <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766 0-3.18-2.587-5.771-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.007c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.394.86.174.086.275.072.376-.043.101-.116.433-.506.549-.68.116-.173.231-.145.39-.086s1.011.477 1.184.564.289.13.332.202c.043.073.043.419-.101.824z"/>
+                    <path fill-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 1.93.547 3.731 1.494 5.263L2 22l4.871-1.45a9.98 9.98 0 005.129 1.467c5.523 0 10-4.484 10-10.017C22 6.484 17.523 2 12 2zm0 18.2c-1.637 0-3.155-.494-4.422-1.341l-.317-.213-2.89.859.773-2.825-.231-.334A8.17 8.17 0 013.8 12.017C3.8 7.486 7.478 3.8 12 3.8c4.521 0 8.2 3.686 8.2 8.217 0 4.53-3.679 8.183-8.2 8.183z" clip-rule="evenodd"/>
+                </svg>
+                <span>Buka WhatsApp Sekarang</span>
+            </a>
+            <button type="button"
+                    onclick="document.getElementById('modalWaInvoice').remove();"
+                    class="w-full py-2.5 px-4 rounded-xl text-xs font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 transition-colors cursor-pointer">
+                Nanti Saja
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        // Otomatis buka WhatsApp di tab baru
+        const waBtn = document.getElementById('btnBukaWaAuto');
+        if (waBtn && waBtn.href) {
+            window.open(waBtn.href, '_blank');
+        }
+    });
+</script>
+<?php endif; ?>

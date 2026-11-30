@@ -5,18 +5,30 @@ require_once __DIR__ . '/../includes/csrf.php';
 require_once __DIR__ . '/../includes/koneksi.php';
 require_once __DIR__ . '/../includes/ketersediaan.php';
 
-$itemsSession = $_SESSION['keranjang']['items'] ?? [];
-if (empty($itemsSession) || !is_array($itemsSession)) {
-    flash_set('error', 'Keranjang Anda masih kosong. Silakan pilih peralatan kamera terlebih dahulu dari katalog.');
-    redirect('index.php');
+$modeCheckout = trim((string) ($_GET['mode'] ?? ''));
+$isDirect = ($modeCheckout === 'direct' && !empty($_SESSION['checkout_langsung']));
+
+if ($isDirect) {
+    // ── MODE DIRECT (BUY NOW DARI KATALOG) ──
+    $directData   = $_SESSION['checkout_langsung'];
+    $idDirect     = (int) ($directData['id_barang'] ?? 0);
+    $itemsSession = [$idDirect => ['jumlah' => 1, 'hari' => (int) ($directData['hari'] ?? 1)]];
+    $tanggalMulai = (string) ($directData['tanggal_mulai'] ?? date('Y-m-d'));
+} else {
+    // ── MODE KERANJANG (REGULAR) ──
+    $itemsSession = $_SESSION['keranjang']['items'] ?? [];
+    if (empty($itemsSession) || !is_array($itemsSession)) {
+        flash_set('error', 'Keranjang Anda masih kosong. Silakan pilih peralatan kamera terlebih dahulu dari katalog.');
+        redirect('index.php');
+    }
+    $tanggalMulai = (string) ($_SESSION['keranjang']['tanggal_mulai'] ?? date('Y-m-d'));
 }
 
-// ── 1. Ambil & Sinkronkan Jadwal / Durasi Sewa dari Keranjang ─────────────────
+// ── 1. Ambil & Sinkronkan Jadwal / Durasi Sewa ─────────────────
 $tzJakarta = new DateTimeZone('Asia/Jakarta');
 $sekarang  = new DateTimeImmutable('now', $tzJakarta);
 $hariIni   = $sekarang->format('Y-m-d');
 
-$tanggalMulai = (string) ($_SESSION['keranjang']['tanggal_mulai'] ?? $hariIni);
 if ($tanggalMulai < $hariIni) {
     $tanggalMulai = $hariIni;
 }
@@ -25,16 +37,25 @@ $dtTanggal = DateTimeImmutable::createFromFormat('Y-m-d', $tanggalMulai, $tzJaka
 $dtMulai   = ($tanggalMulai === $hariIni) ? $sekarang : $dtTanggal->setTime(8, 0, 0);
 $mulaiSql  = $dtMulai->format('Y-m-d H:i:s');
 
-$_SESSION['keranjang']['tanggal_mulai'] = $tanggalMulai;
-$_SESSION['keranjang']['mulai']         = $mulaiSql;
+if ($isDirect) {
+    $_SESSION['checkout_langsung']['tanggal_mulai'] = $tanggalMulai;
+    $_SESSION['checkout_langsung']['mulai']         = $mulaiSql;
+} else {
+    $_SESSION['keranjang']['tanggal_mulai'] = $tanggalMulai;
+    $_SESSION['keranjang']['mulai']         = $mulaiSql;
+}
 
 // ── 2. Ambil Detail Barang & Cek Ulang Ketersediaan Per Item ──────────────────
 $idsBarang = array_values(array_filter(array_map('intval', array_keys($itemsSession)), fn($v) => $v > 0));
 sort($idsBarang);
 
 if (empty($idsBarang)) {
-    unset($_SESSION['keranjang']);
-    flash_set('error', 'Keranjang Anda masih kosong. Silakan pilih peralatan kamera terlebih dahulu.');
+    if (!$isDirect) {
+        unset($_SESSION['keranjang']);
+    } else {
+        unset($_SESSION['checkout_langsung']);
+    }
+    flash_set('error', 'Peralatan tidak ditemukan. Silakan pilih kembali dari katalog.');
     redirect('index.php');
 }
 
@@ -129,12 +150,21 @@ $dtSelesai = $dtMulai->modify('+' . $maksDurasiHari . ' days');
 $selesaiSql = $dtSelesai->format('Y-m-d H:i:s');
 $lamaHari   = $maksDurasiHari;
 
-$_SESSION['keranjang']['hari']    = $lamaHari;
-$_SESSION['keranjang']['selesai'] = $selesaiSql;
+if ($isDirect) {
+    $_SESSION['checkout_langsung']['hari']    = $lamaHari;
+    $_SESSION['checkout_langsung']['selesai'] = $selesaiSql;
+} else {
+    $_SESSION['keranjang']['hari']    = $lamaHari;
+    $_SESSION['keranjang']['selesai'] = $selesaiSql;
+}
 
 if (empty($daftarBarangCheckout)) {
-    unset($_SESSION['keranjang']);
-    flash_set('error', 'Keranjang Anda kosong. Silakan pilih peralatan dari katalog.');
+    if (!$isDirect) {
+        unset($_SESSION['keranjang']);
+    } else {
+        unset($_SESSION['checkout_langsung']);
+    }
+    flash_set('error', 'Peralatan tidak ditemukan atau sedang tidak tersedia.');
     redirect('index.php');
 }
 
@@ -183,6 +213,9 @@ require_once __DIR__ . '/../includes/header.php';
           class="space-y-6"
           novalidate>
         <?= csrf_field() ?>
+        <?php if ($isDirect): ?>
+            <input type="hidden" name="mode_checkout" value="direct">
+        <?php endif; ?>
 
         <!-- ══════════════════════════════════════════════════════════════════
              1. INFORMASI PEMESAN (Sesuai Wireframe Checkout & Pembayaran.png)

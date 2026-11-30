@@ -247,6 +247,59 @@
     }
 
     /**
+     * Pesan langsung 1 barang (Buy Now) tanpa memasukkan atau mengubah isi keranjang belanja.
+     *
+     * @param {number|string} idBarang ID peralatan
+     * @param {HTMLElement|null} tombol Tombol yang diklik
+     */
+    async function prosesPesanLangsung(idBarang, tombol = null) {
+        const id = parseInt(idBarang, 10);
+        if (!id || id <= 0 || !window.SnapRent) return;
+
+        let rentang = ambilRentangDariInputKatalog();
+
+        const inpTglDetail = document.getElementById('detailInputTanggal');
+        const inpDurDetail = document.getElementById('detailInputDurasi');
+        let durasiKirim = 1;
+
+        if (inpTglDetail && inpTglDetail.value) {
+            rentang.mulai = inpTglDetail.value.trim();
+        }
+        if (inpDurDetail && inpDurDetail.value) {
+            durasiKirim = parseInt(inpDurDetail.value, 10) || 1;
+        }
+
+        if (tombol) tombol.disabled = true;
+
+        const payload = {
+            id_barang: id,
+            durasi_hari: durasiKirim,
+            tanggal_mulai: rentang.mulai || ''
+        };
+
+        const url = window.SnapRent.baseUrl('booking/proses_direct.php');
+        const res = await window.SnapRent.fetchJson(url, {
+            method: 'POST',
+            data: payload
+        });
+
+        if (tombol) tombol.disabled = false;
+
+        if (!res || res.status !== 'ok' || !res.redirect) {
+            window.SnapRent.toast((res && res.message) || 'Gagal menyiapkan pesanan langsung.', 'error');
+            return;
+        }
+
+        const dialogDetail = document.getElementById('dialogDetailProduk');
+        if (dialogDetail && dialogDetail.open) {
+            window.SnapRent.tutupDialog(dialogDetail);
+        }
+
+        // Alihkan langsung ke checkout mode direct
+        window.location.href = res.redirect;
+    }
+
+    /**
      * Hapus satu barang dari keranjang lewat POST + CSRF ke keranjang/proses_hapus.php.
      *
      * @param {number|string} idBarang ID peralatan
@@ -433,13 +486,13 @@
                 return;
             }
 
-            // Klik tombol "Pesan Sekarang" (Langsung ke checkout)
+            // Klik tombol "Pesan Sekarang" (Langsung ke checkout / Buy Now)
             const btnPesanLangsung = ev.target.closest('[data-aksi="pesan-langsung"][data-id]');
             if (btnPesanLangsung) {
                 ev.preventDefault();
                 if (btnPesanLangsung.disabled) return;
                 const idBrg = btnPesanLangsung.getAttribute('data-id');
-                tambahKeKeranjang(idBrg, btnPesanLangsung, false, true);
+                prosesPesanLangsung(idBrg, btnPesanLangsung);
                 return;
             }
             // Tombol +/- durasi hari sewa khusus 1 barang di keranjang

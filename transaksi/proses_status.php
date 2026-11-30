@@ -4,6 +4,7 @@ require_once __DIR__ . '/../includes/helpers.php';
 require_once __DIR__ . '/../includes/csrf.php';
 require_once __DIR__ . '/../includes/ketersediaan.php';
 require_once __DIR__ . '/../includes/koneksi.php';
+require_once __DIR__ . '/../includes/whatsapp.php';
 
 wajib_login();
 
@@ -116,6 +117,42 @@ try {
         ]);
 
         $pdo->commit();
+
+        // Ambil data transaksi terbaru & detail barang untuk menyusun link WhatsApp
+        try {
+            $stmtFetch = $pdo->prepare('
+                SELECT t.*, p.nama_penyewa, p.no_telepon
+                FROM transaksi t
+                JOIN penyewa p ON p.id_penyewa = t.id_penyewa
+                WHERE t.id_transaksi = :id
+                LIMIT 1
+            ');
+            $stmtFetch->execute([':id' => $idTransaksi]);
+            $transaksiTerbaru = $stmtFetch->fetch();
+
+            $stmtItems = $pdo->prepare('
+                SELECT dt.jumlah, dt.harga_satuan, dt.subtotal, b.nama_barang
+                FROM detail_transaksi dt
+                JOIN barang b ON b.id_barang = dt.id_barang
+                WHERE dt.id_transaksi = :id
+            ');
+            $stmtItems->execute([':id' => $idTransaksi]);
+            $itemsTerbaru = $stmtItems->fetchAll();
+
+            if ($transaksiTerbaru && !empty($transaksiTerbaru['no_telepon'])) {
+                $linkWa = buat_link_wa_invoice($transaksiTerbaru, $itemsTerbaru);
+                if ($linkWa !== '') {
+                    $_SESSION['kirim_wa_invoice'] = [
+                        'link'         => $linkWa,
+                        'nama_penyewa' => $transaksiTerbaru['nama_penyewa'],
+                        'no_telepon'   => $transaksiTerbaru['no_telepon'],
+                    ];
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('[SnapRent] Gagal generate link WA invoice: ' . $e->getMessage());
+        }
+
         flash_set('sukses', 'Pesanan berhasil disetujui. Unit barang siap diserahkan kepada penyewa.');
         redirect($urlDetail);
     }

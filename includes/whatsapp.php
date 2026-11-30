@@ -1,0 +1,197 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Modul Integrasi WhatsApp untuk SnapRent
+ * Menangani pemformatan nomor telepon, perakitan template pesan invoice,
+ * dan pembuatan URL wa.me.
+ */
+
+if (!function_exists('format_nomor_whatsapp')) {
+    /**
+     * Menormalkan nomor telepon ke format internasional untuk WhatsApp (tanpa tanda +, spasi, atau strip).
+     * Format lokal Indonesia (08xx) akan diubah menjadi 628xx.
+     */
+    function format_nomor_whatsapp(string $nomor): string
+    {
+        // Hapus semua karakter selain angka
+        $nomorBersih = preg_replace('/[^0-9]/', '', $nomor) ?? '';
+
+        if ($nomorBersih === '') {
+            return '';
+        }
+
+        // Jika diawali 08, ubah 0 menjadi 62
+        if (str_starts_with($nomorBersih, '0')) {
+            $nomorBersih = '62' . substr($nomorBersih, 1);
+        } elseif (str_starts_with($nomorBersih, '8')) {
+            $nomorBersih = '62' . $nomorBersih;
+        }
+
+        return $nomorBersih;
+    }
+}
+
+if (!function_exists('susun_pesan_invoice_whatsapp')) {
+    /**
+     * Menyusun teks pesan WhatsApp berisi invoice booking yang disetujui.
+     *
+     * @param array<string, mixed> $transaksi Data baris tabel transaksi + penyewa
+     * @param array<int, array<string, mixed>> $daftarBarang Daftar barang dari detail_transaksi
+     * @param string $namaToko Nama usaha / rental
+     */
+    function susun_pesan_invoice_whatsapp(array $transaksi, array $daftarBarang, string $namaToko = 'SnapRent'): string
+    {
+        $idTrans       = (int) ($transaksi['id_transaksi'] ?? 0);
+        $kodeOrder     = sprintf('#SR-%04d', $idTrans);
+        $namaPenyewa   = (string) ($transaksi['nama_penyewa'] ?? 'Pelanggan');
+        $tglMulai      = !empty($transaksi['waktu_mulai_sewa']) ? date('d M Y H:i', strtotime((string) $transaksi['waktu_mulai_sewa'])) : '-';
+        $tglKembali    = !empty($transaksi['waktu_rencana_kembali']) ? date('d M Y H:i', strtotime((string) $transaksi['waktu_rencana_kembali'])) : '-';
+        $totalTagihan  = (float) ($transaksi['total_tagihan'] ?? ($transaksi['total_biaya'] ?? 0));
+        $skemaBayar    = (string) ($transaksi['skema_pembayaran'] ?? 'lunas');
+        $statusBayar   = (string) ($transaksi['status_pembayaran'] ?? 'belum_dibayar');
+        $rawJenisBayar = strtolower((string) ($transaksi['jenis_pembayaran'] ?? ($transaksi['metode_pembayaran'] ?? 'transfer')));
+        $labelMetode   = match ($rawJenisBayar) {
+            'qris'     => 'QRIS (Instan)',
+            'transfer' => 'Transfer Bank (BCA / Mandiri)',
+            'tunai'    => 'Tunai (Cash)',
+            default    => strtoupper($rawJenisBayar),
+        };
+        $nominalAwal   = (float) ($transaksi['nominal_bayar_awal'] ?? 0);
+        $jumlahDibayar = (float) ($transaksi['jumlah_dibayar'] ?? 0);
+
+        // Jika pembayaran lunas atau memilih skema DP 50%
+        $infoPembayaran = '';
+        if ($statusBayar === 'lunas' || ($statusBayar !== 'belum_lunas' && $skemaBayar === 'lunas')) {
+            $infoPembayaran .= "Metode Bayar  : *{$labelMetode}*\n";
+            $infoPembayaran .= "Skema Bayar   : *Lunas (100%)*\n";
+            $infoPembayaran .= "Sudah Dibayar : *Rp " . number_format($totalTagihan, 0, ',', '.') . "*\n";
+            $infoPembayaran .= "Status        : *LUNAS* ✅\n";
+            $infoPembayaran .= "Sisa Tagihan  : *Rp 0*";
+        } else {
+            // Skema DP 50% atau belum lunas
+            $dpDibayar = $nominalAwal > 0 ? $nominalAwal : ($jumlahDibayar > 0 ? $jumlahDibayar : round($totalTagihan * 0.5));
+            $sisaKurang = max(0, $totalTagihan - $dpDibayar);
+
+            $infoPembayaran .= "Metode Bayar  : *{$labelMetode}*\n";
+            $infoPembayaran .= "Skema Bayar   : *DP 50%*\n";
+            $infoPembayaran .= "DP Dibayarkan : *Rp " . number_format($dpDibayar, 0, ',', '.') . "* (Terverifikasi)\n";
+            $infoPembayaran .= "Status        : *Belum Lunas* (DP Diterima)\n";
+            $infoPembayaran .= "Sisa Kurang   : *Rp " . number_format($sisaKurang, 0, ',', '.') . "* (Wajib dilunasi saat ambil unit di toko)";
+        }
+
+        // Susun rincian item barang
+        $teksBarang = '';
+        foreach ($daftarBarang as $b) {
+            $jml      = (int) ($b['jumlah'] ?? 1);
+            $namaB    = (string) ($b['nama_barang'] ?? 'Item');
+            $subtotal = (float) ($b['subtotal'] ?? 0);
+            $teksBarang .= "• {$jml}x {$namaB} (Rp " . number_format($subtotal, 0, ',', '.') . ")\n";
+        }
+        $teksBarang = rtrim($teksBarang);
+
+        $pesan = "Halo Sdr/i *{$namaPenyewa}*,\n\n";
+        $pesan .= "Kabar baik! Pesanan booking Anda di *{$namaToko}* telah *DISETUJUI*.\n";
+        $pesan .= "Berikut rincian invoice pemesanan Anda:\n\n";
+        $pesan .= "🧾 *INVOICE PEMESANAN*\n";
+        $pesan .= "----------------------------------------\n";
+        $pesan .= "No. Pesanan   : *{$kodeOrder}*\n";
+        $pesan .= "Mulai Sewa    : {$tglMulai}\n";
+        $pesan .= "Selesai Sewa  : {$tglKembali}\n";
+        $pesan .= "Status Order  : *Menunggu Diambil*\n";
+        $pesan .= "----------------------------------------\n\n";
+        $pesan .= "📦 *Rincian Barang:*\n";
+        $pesan .= "{$teksBarang}\n\n";
+        $pesan .= "💰 *Rincian Pembayaran:*\n";
+        $pesan .= "Total Tagihan : *Rp " . number_format($totalTagihan, 0, ',', '.') . "*\n";
+        $pesan .= "{$infoPembayaran}\n";
+        $pesan .= "----------------------------------------\n\n";
+        $pesan .= "📌 *Informasi Pengambilan Unit:*\n";
+        $pesan .= "1. Harap membawa 3 dokumen identitas fisik asli (1 KTP wajib + 2 pendukung seperti SIM / KTM / KK) untuk jaminan penahanan.\n";
+        if ($statusBayar !== 'lunas' && $skemaBayar === 'dp_50') {
+            $pesan .= "2. Pelunasan sisa tagihan sebesar *Rp " . number_format($sisaKurang, 0, ',', '.') . "* dilakukan di kasir toko saat serah terima barang.\n";
+        }
+        $pesan .= "3. Silakan tunjukkan pesan WhatsApp ini kepada staf toko kami saat pengambilan unit.\n\n";
+        $pesan .= "Terima kasih telah mempercayakan kebutuhan Anda pada *{$namaToko}*! 🙏";
+
+        return $pesan;
+    }
+}
+
+if (!function_exists('buat_link_wa_invoice')) {
+    /**
+     * Menghasilkan URL wa.me lengkap dengan nomor tujuan dan pesan teks invoice.
+     *
+     * @param array<string, mixed> $transaksi
+     * @param array<int, array<string, mixed>> $daftarBarang
+     */
+    function buat_link_wa_invoice(array $transaksi, array $daftarBarang, string $namaToko = 'SnapRent'): string
+    {
+        $nomorWa = format_nomor_whatsapp((string) ($transaksi['no_telepon'] ?? ''));
+        if ($nomorWa === '') {
+            return '';
+        }
+
+        $pesan = susun_pesan_invoice_whatsapp($transaksi, $daftarBarang, $namaToko);
+        return 'https://wa.me/' . $nomorWa . '?text=' . rawurlencode($pesan);
+    }
+}
+
+if (!function_exists('susun_pesan_reminder_kembali_whatsapp')) {
+    /**
+     * Menyusun teks pesan WhatsApp pengingat batas pengembalian barang.
+     *
+     * @param array<string, mixed> $transaksi
+     * @param string $namaToko
+     */
+    function susun_pesan_reminder_kembali_whatsapp(array $transaksi, string $namaToko = 'SnapRent'): string
+    {
+        $idTrans       = (int) ($transaksi['id_transaksi'] ?? 0);
+        $kodeOrder     = sprintf('#SR-%04d', $idTrans);
+        $namaPenyewa   = (string) ($transaksi['nama_penyewa'] ?? 'Pelanggan');
+        $daftarBarang  = (string) ($transaksi['daftar_barang'] ?? 'Peralatan Sewa');
+        $tglKembali    = !empty($transaksi['waktu_rencana_kembali']) ? date('d M Y H:i', strtotime((string) $transaksi['waktu_rencana_kembali'])) : '-';
+        $jamTelat      = (float) ($transaksi['jam_terlambat'] ?? 0);
+        $levelReminder = (string) ($transaksi['level_reminder'] ?? '');
+
+        $pesan = "Halo Sdr/i *{$namaPenyewa}*,\n\n";
+
+        if ($levelReminder === 'merah' || $jamTelat > 0) {
+            // Kondisi sudah terlambat
+            $pesan .= "⚠️ *PEMBERITAHUAN KETERLAMBATAN PENGEMBALIAN*\n";
+            $pesan .= "Kami dari *{$namaToko}* menginformasikan bahwa sewa peralatan Anda untuk pesanan *{$kodeOrder}* telah *MELEWATI BATAS WAKTU* pengembalian:\n";
+            $pesan .= "📅 *Batas Kembali:* {$tglKembali} WIB\n\n";
+            $pesan .= "📦 *Unit Barang:* {$daftarBarang}\n\n";
+            $pesan .= "Harap segera mengembalikan unit ke toko kami agar tidak menimbulkan akumulasi denda keterlambatan.\n\n";
+        } else {
+            // Kondisi pengingat hari ini / mendekati batas
+            $pesan .= "⏰ *PENGINGAT JADWAL PENGEMBALIAN UNIT*\n";
+            $pesan .= "Kami dari *{$namaToko}* ingin mengingatkan bahwa sewa peralatan kamera untuk pesanan *{$kodeOrder}* dijadwalkan kembali pada:\n";
+            $pesan .= "📅 *Hari ini, {$tglKembali} WIB*\n\n";
+            $pesan .= "📦 *Unit Barang:* {$daftarBarang}\n\n";
+            $pesan .= "Mohon pastikan unit dikembalikan tepat waktu beserta kelengkapannya dan dokumen jaminan dapat diambil kembali di toko kami.\n\n";
+        }
+
+        $pesan .= "Jika membutuhkan bantuan atau perpanjangan sewa, silakan langsung balas pesan ini ya. Terima kasih! 🙏";
+        return $pesan;
+    }
+}
+
+if (!function_exists('buat_link_wa_reminder_kembali')) {
+    /**
+     * Menghasilkan URL wa.me untuk pengingat pengembalian barang.
+     *
+     * @param array<string, mixed> $transaksi
+     * @param string $namaToko
+     */
+    function buat_link_wa_reminder_kembali(array $transaksi, string $namaToko = 'SnapRent'): string
+    {
+        $nomorWa = format_nomor_whatsapp((string) ($transaksi['no_telepon'] ?? ''));
+        if ($nomorWa === '') {
+            return '';
+        }
+
+        $pesan = susun_pesan_reminder_kembali_whatsapp($transaksi, $namaToko);
+        return 'https://wa.me/' . $nomorWa . '?text=' . rawurlencode($pesan);
+    }
+}
