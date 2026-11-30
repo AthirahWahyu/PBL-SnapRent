@@ -10,6 +10,7 @@ if (empty($itemsSession) || !is_array($itemsSession)) {
     flash_set('error', 'Keranjang Anda masih kosong. Silakan pilih peralatan kamera terlebih dahulu dari katalog.');
     redirect('index.php');
 }
+<<<<<<< Updated upstream
 
 // ── 1. Ambil & Sinkronkan Jadwal / Durasi Sewa dari Keranjang ─────────────────
 $tzJakarta = new DateTimeZone('Asia/Jakarta');
@@ -19,6 +20,12 @@ $hariIni   = $sekarang->format('Y-m-d');
 $tanggalMulai = (string) ($_SESSION['keranjang']['tanggal_mulai'] ?? $hariIni);
 if ($tanggalMulai < $hariIni) {
     $tanggalMulai = $hariIni;
+=======
+ 
+$subtotalHarian = 0;
+foreach ($keranjang as $item) {
+    $subtotalHarian += $item['harga_sewa_per_hari'] * $item['jumlah'];
+>>>>>>> Stashed changes
 }
 
 $dtTanggal = DateTimeImmutable::createFromFormat('Y-m-d', $tanggalMulai, $tzJakarta) ?: $sekarang;
