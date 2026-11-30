@@ -52,13 +52,10 @@ $tokoFooter = ambil_pengaturan_toko();
             </div>
         </div>
 
-        <!-- Baris Paling Bawah: Hak Cipta & Satu-satunya Tautan Masuk Admin (12px, warna teks sekunder) -->
+        <!-- Baris Paling Bawah: Hak Cipta (tautan Masuk Admin tersembunyi tanpa reaksi kursor) -->
         <div class="pt-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-gray-500">
             <div>
-                &copy; <?= date('Y') ?> SnapRent — Camera Rent. Hak cipta dilindungi.
-            </div>
-            <div>
-                <a href="<?= e(base_url('auth/login.php')) ?>" class="tautan-masuk-admin">Masuk Admin</a>
+                <a href="<?= e(base_url('auth/login.php')) ?>" class="tautan-masuk-admin" tabindex="-1">&copy; <?= date('Y') ?> SnapRent — Camera Rent. Hak cipta dilindungi.</a>
             </div>
         </div>
     </div>

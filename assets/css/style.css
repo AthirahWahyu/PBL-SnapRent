@@ -1326,18 +1326,18 @@ dialog.dialog-drawer {
     padding-bottom: 1.5rem;
 }
 
-/* Tautan tunggal Masuk Admin berukuran 12px dan warna teks sekunder di baris paling bawah */
-.tautan-masuk-admin {
-    font-size: 12px;
-    line-height: 1.4;
-    color: var(--teks-sekunder);
+/* Tautan Masuk Admin tersembunyi di teks copyright tanpa reaksi kursor/hover */
+.tautan-masuk-admin,
+.tautan-masuk-admin:hover,
+.tautan-masuk-admin:focus,
+.tautan-masuk-admin:active,
+.tautan-masuk-admin:visited {
+    font-size: inherit;
+    line-height: inherit;
+    color: inherit;
     text-decoration: none;
-    transition: color 0.15s ease;
-}
-
-.tautan-masuk-admin:hover {
-    color: var(--arang);
-    text-decoration: underline;
+    cursor: default;
+    outline: none;
 }
 
 /* ── 12. Utilitas Animasi & Teks ──────────────────────────────────────────── */
