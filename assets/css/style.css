@@ -688,6 +688,124 @@ body {
     animation: putarSpinner 0.7s linear infinite;
 }
 
+/* Navigasi Paginasi Halaman Katalog */
+.paginasi-katalog {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.25rem 1.5rem;
+    margin-top: 0.5rem;
+    border-radius: 20px;
+    border: 1.5px solid var(--garis);
+    background-color: var(--kartu);
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.03);
+}
+
+@media (min-width: 768px) {
+    .paginasi-katalog {
+        flex-direction: row;
+    }
+}
+
+.paginasi-katalog__info {
+    font-size: 0.8125rem;
+    color: var(--teks-sekunder);
+    text-align: center;
+}
+
+@media (min-width: 768px) {
+    .paginasi-katalog__info {
+        text-align: left;
+    }
+}
+
+.paginasi-katalog__kontrol {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+}
+
+.paginasi-katalog__angka {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+}
+
+.paginasi-katalog__tombol {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 36px;
+    border-radius: 9999px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    font-family: 'Poppins', sans-serif;
+    text-decoration: none;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.paginasi-katalog__tombol--nav {
+    padding: 0 1rem;
+    border: 1.5px solid var(--garis-input);
+    background-color: var(--kartu);
+    color: var(--teks-utama);
+}
+
+.paginasi-katalog__tombol--nav:hover:not(.paginasi-katalog__tombol--nonaktif) {
+    background-color: var(--arang);
+    border-color: var(--arang);
+    color: var(--kartu);
+}
+
+.paginasi-katalog__tombol--nomor {
+    min-width: 36px;
+    padding: 0 0.625rem;
+    border: 1.5px solid transparent;
+    background-color: var(--latar-ringan);
+    color: var(--teks-isi);
+}
+
+.paginasi-katalog__tombol--nomor:hover:not(.paginasi-katalog__tombol--aktif) {
+    background-color: var(--garis);
+    color: var(--arang);
+}
+
+.paginasi-katalog__tombol--aktif {
+    background-color: var(--arang);
+    border-color: var(--arang);
+    color: var(--kartu);
+    pointer-events: none;
+}
+
+.paginasi-katalog__tombol--nonaktif {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: none;
+    background-color: var(--baris-abu);
+    border-color: var(--garis);
+    color: var(--teks-redup);
+}
+
+.paginasi-katalog__elipsis {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    height: 36px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--teks-redup);
+    user-select: none;
+}
+
 /* ── 8B. Pop-up Detail Produk & Item Keranjang (Tahap C3) ─────────────────── */
 .detail-produk-grid {
     display: grid;
