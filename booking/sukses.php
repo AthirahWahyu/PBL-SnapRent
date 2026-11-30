@@ -103,29 +103,31 @@ $judul_halaman = 'Pesanan Berhasil #' . $kodePesananSnp;
 require_once __DIR__ . '/../includes/header.php';
 ?>
 
-<section class="py-8 md:py-12">
-    <div class="wadah-pelanggan max-w-3xl mx-auto">
+<section class="py-8 md:py-12 nota-cetak-section">
+    <div class="wadah-pelanggan max-w-3xl mx-auto nota-cetak-wadah">
 
         <!-- Kartu Utama Bukti Pemesanan -->
-        <div class="checkout-section-card overflow-hidden">
+        <div class="checkout-section-card nota-cetak-kartu overflow-hidden">
 
             <!-- Banner Atas Sukses -->
-            <div class="bg-emerald-50/70 border-b border-emerald-200/80 px-6 py-7 text-center">
-                <div class="w-16 h-16 rounded-full bg-emerald-600 text-white flex items-center justify-center mx-auto mb-4 shadow-md">
-                    <i class="fa-solid fa-check text-2xl"></i>
+            <div class="bg-emerald-50/70 border-b border-emerald-200/80 px-6 py-7 text-center nota-cetak-banner">
+                <div class="w-16 h-16 rounded-full bg-emerald-600 text-white flex items-center justify-center mx-auto mb-4 shadow-md nota-cetak-ikon">
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/>
+                    </svg>
                 </div>
                 <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold uppercase tracking-wider mb-2">
-                    <i class="fa-solid fa-clock"></i> Menunggu Verifikasi Admin
+                    Menunggu Verifikasi Admin
                 </span>
-                <h1 class="text-xl md:text-2xl font-bold text-slate-900 tracking-tight">
+                <h1 class="text-xl md:text-2xl font-bold text-slate-900 tracking-tight nota-cetak-judul">
                     Pesanan Penyewaan Berhasil Dibuat!
                 </h1>
-                <p class="text-xs md:text-sm text-slate-600 mt-1.5 max-w-lg mx-auto">
+                <p class="text-xs md:text-sm text-slate-600 mt-1.5 max-w-lg mx-auto nota-cetak-subjudul">
                     Terima kasih, <strong><?= e($trx['nama_penyewa']) ?></strong>. Simpan atau cetak bukti pesanan ini dan tunjukkan kepada Admin saat pengambilan unit di toko.
                 </p>
 
                 <!-- Kotak Kode Pesanan -->
-                <div class="mt-5 inline-flex flex-col sm:flex-row items-center gap-3 sm:gap-5 px-5 py-3.5 rounded-2xl bg-white border-2 border-dashed border-emerald-300 shadow-sm">
+                <div class="mt-5 inline-flex flex-col sm:flex-row items-center gap-3 sm:gap-5 px-5 py-3.5 rounded-2xl bg-white border-2 border-dashed border-emerald-300 shadow-sm nota-cetak-kode">
                     <div class="text-center sm:text-left">
                         <span class="block text-[10px] font-bold uppercase tracking-widest text-slate-400">Kode Pesanan</span>
                         <span class="text-xl md:text-2xl font-extrabold text-slate-900 tracking-wider font-mono">
@@ -143,10 +145,10 @@ require_once __DIR__ . '/../includes/header.php';
             </div>
 
             <!-- Isi Detail Pesanan -->
-            <div class="p-6 md:p-8 space-y-6">
+            <div class="p-6 md:p-8 space-y-6 nota-cetak-body">
 
                 <!-- 1. Informasi Penyewa & Jadwal -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200/80 text-xs nota-cetak-info">
                     <div class="space-y-2.5">
                         <div>
                             <span class="text-[11px] text-slate-400 block">Nama Penyewa</span>
@@ -180,7 +182,7 @@ require_once __DIR__ . '/../includes/header.php';
                             <span class="font-semibold text-slate-800"><?= e($labelMetode) ?></span>
                             <span class="block text-[11px] text-slate-500"><?= e($labelSkema) ?></span>
                             <?php if (!empty($trx['bukti_pembayaran'])): ?>
-                                <a href="<?= e(base_url($trx['bukti_pembayaran'])) ?>" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:underline mt-1.5">
+                                <a href="<?= e(base_url($trx['bukti_pembayaran'])) ?>" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:underline mt-1.5 no-print">
                                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
                                     Lihat Bukti Pembayaran yang Diunggah ↗
                                 </a>
@@ -190,8 +192,8 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
 
                 <!-- 2. Rincian Peralatan yang Disewa (Dari Database) -->
-                <div>
-                    <div class="flex items-center justify-between mb-3">
+                <div class="nota-cetak-peralatan">
+                    <div class="flex items-center justify-between mb-3 nota-cetak-peralatan-head">
                         <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500">
                             Rincian Peralatan Disewa
                         </h2>
@@ -202,7 +204,7 @@ require_once __DIR__ . '/../includes/header.php';
 
                     <div class="border border-slate-200 rounded-xl divide-y divide-slate-100 overflow-hidden">
                         <?php foreach ($daftarItem as $item): ?>
-                            <div class="p-3.5 flex items-center justify-between gap-3 bg-white">
+                            <div class="p-3.5 flex items-center justify-between gap-3 bg-white nota-cetak-item">
                                 <div class="min-w-0 flex-1">
                                     <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                                         <?= e($item['nama_kategori']) ?>
@@ -227,7 +229,7 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
 
                 <!-- 3. Ringkasan Total Biaya (Langsung dari Tabel transaksi) -->
-                <div class="p-4 rounded-xl bg-slate-900 text-white space-y-2">
+                <div class="p-4 rounded-xl bg-slate-900 text-white space-y-2 nota-cetak-total">
                     <div class="flex items-center justify-between text-xs text-slate-300">
                         <span>Total Tagihan Sewa (<?= (int) $durasiHari ?> Hari)</span>
                         <span class="font-bold text-base text-white"><?= e(format_rupiah($totalTagihan)) ?></span>
@@ -251,12 +253,11 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
 
                 <!-- 4. Langkah Selanjutnya & Instruksi Jaminan Fisik -->
-                <div class="p-4 sm:p-5 rounded-xl bg-amber-50/90 border border-amber-200/90 space-y-3">
+                <div class="p-4 sm:p-5 rounded-xl bg-amber-50/90 border border-amber-200/90 space-y-3 nota-cetak-instruksi">
                     <div class="flex items-center gap-2 text-amber-950 font-bold text-xs sm:text-sm">
-                        <i class="fa-solid fa-clipboard-list text-amber-600"></i>
                         <span>Langkah Selanjutnya (Penting)</span>
                     </div>
-                    <ol class="text-xs text-amber-900/90 space-y-2 list-decimal list-inside leading-relaxed">
+                    <ol class="text-xs text-amber-900/90 space-y-2 list-decimal list-inside leading-relaxed nota-cetak-list">
                         <li>
                             <strong>Datang ke Toko SnapRent</strong> pada tanggal ambil (<strong><?= e($labelTglAmbil) ?></strong>) dan tunjukkan Kode Pesanan <strong><?= e($kodePesananSnp) ?></strong> kepada Admin.
                         </li>
@@ -274,7 +275,7 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
 
                 <!-- 5. Tombol Aksi (Cetak/Simpan & Kembali ke Katalog) -->
-                <div class="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 no-print">
+                <div class="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 no-print sembunyikan-saat-cetak">
                     <button type="button"
                             onclick="window.print()"
                             class="btn-sekunder w-full sm:w-auto justify-center py-2.5 px-5 text-xs">
