@@ -18,7 +18,7 @@ if ($idTransaksi === null) {
     redirect('transaksi/list.php');
 }
 
-$urlDetail = 'transaksi/detail.php?id=' . $idTransaksi;
+$urlDetail = 'transaksi/detail.php?id=' . $idTransaksi . '#panelJaminanFisik';
 
 $jenisArr   = $_POST['jenis_jaminan'] ?? [];
 $nomorArr   = $_POST['no_identitas'] ?? [];

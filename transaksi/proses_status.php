@@ -22,7 +22,7 @@ if ($idTransaksi === null) {
     redirect('transaksi/list.php');
 }
 
-$urlDetail = 'transaksi/detail.php?id=' . $idTransaksi;
+$urlDetail = 'transaksi/detail.php?id=' . $idTransaksi . '#panelTindakanAdmin';
 $admin     = admin_saat_ini();
 $idAdmin   = (int) ($admin['id_admin'] ?? 0);
 
