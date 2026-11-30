@@ -118,16 +118,9 @@ if (!empty($idsBarang)) {
             $totalPerkiraan += $subtotal;
         }
 
-        $fotoRel      = trim((string) ($brg['foto_barang'] ?? ''));
-        $adaFotoFisik = false;
-        $urlFoto      = '';
-        if ($fotoRel !== '') {
-            $pathFisik = dirname(__DIR__) . DIRECTORY_SEPARATOR . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, ltrim($fotoRel, '/\\'));
-            if (is_file($pathFisik)) {
-                $adaFotoFisik = true;
-                $urlFoto      = base_url($fotoRel);
-            }
-        }
+        $fotoRel      = resolusi_foto_barang($brg['foto_barang'] ?? null, $brg['nama_barang'] ?? null, $pdo, $idBrg);
+        $adaFotoFisik = ($fotoRel !== '');
+        $urlFoto      = $adaFotoFisik ? base_url($fotoRel) : '';
 
         $daftarItemKeranjang[] = [
             'id_barang'        => $idBrg,

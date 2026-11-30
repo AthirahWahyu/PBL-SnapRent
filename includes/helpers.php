@@ -326,3 +326,98 @@ function simpan_pengaturan_toko(array $dataBaru): bool
     return file_put_contents($fileJson, $json, LOCK_EX) !== false;
 }
 
+// ── Resolusi Foto Barang Otomatis (Database + Fallback Slug uploads/barang/) ──
+
+/**
+ * Ubah teks nama barang atau nama file menjadi slug huruf kecil yang dipisah tanda hubung.
+ * Contoh: "SONY A6300 (Kit 18-105mm F/4)" -> "sony-a6300-kit-18-105mm-f-4"
+ */
+function buat_slug_nama_barang(string $teks): string
+{
+    $slug = strtolower(trim(preg_replace('/[^a-zA-Z0-9]+/', '-', $teks) ?? '', '-'));
+    return $slug;
+}
+
+/**
+ * Cari path relatif foto barang yang valid di disk (mis. "uploads/barang/nama-file.jpg").
+ * 1. Mengecek kolom foto_barang dari database terlebih dahulu.
+ * 2. Bila kosong atau file tidak ditemukan, otomatis mencocokkan slug nama_barang
+ *    dengan file gambar yang ada di folder uploads/barang/.
+ * 3. Jika ditemukan melalui slug dan $pdo diberikan beserta $idBarang > 0,
+ *    sekalian menyinkronkan kolom foto_barang di tabel barang agar tersimpan permanen.
+ *
+ * @param string|null $fotoBarang  Nilai kolom foto_barang dari DB
+ * @param string|null $namaBarang  Nilai kolom nama_barang dari DB
+ * @param PDO|null    $pdo         Koneksi PDO opsional untuk auto-sync ke DB
+ * @param int|null    $idBarang    ID barang opsional untuk auto-sync ke DB
+ * @return string                  Path relatif (mis. "uploads/barang/...") atau string kosong "" bila tidak ada
+ */
+function resolusi_foto_barang(
+    ?string $fotoBarang,
+    ?string $namaBarang = null,
+    ?PDO $pdo = null,
+    ?int $idBarang = null
+): string {
+    $rootDir = dirname(__DIR__);
+    $fotoRel = trim((string) ($fotoBarang ?? ''));
+
+    if ($fotoRel !== '') {
+        $cleanRel  = str_replace('\\', '/', ltrim($fotoRel, '/\\'));
+        $pathFisik = $rootDir . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $cleanRel);
+        if (is_file($pathFisik)) {
+            return $cleanRel;
+        }
+    }
+
+    $nama = trim((string) ($namaBarang ?? ''));
+    if ($nama === '') {
+        return '';
+    }
+
+    static $petaFileSlug = null;
+    if ($petaFileSlug === null) {
+        $petaFileSlug = [];
+        $dirBarang    = $rootDir . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'barang';
+        if (is_dir($dirBarang)) {
+            $daftarFile = scandir($dirBarang);
+            if (is_array($daftarFile)) {
+                foreach ($daftarFile as $file) {
+                    if ($file === '.' || $file === '..') {
+                        continue;
+                    }
+                    if (!preg_match('/\.(jpe?g|png|webp)$/i', $file)) {
+                        continue;
+                    }
+                    $tanpaEkstensi = preg_replace('/(\.(jpe?g|png|webp))+$/i', '', $file) ?? $file;
+                    $slugFile      = buat_slug_nama_barang($tanpaEkstensi);
+                    if ($slugFile !== '') {
+                        $petaFileSlug[$slugFile] = 'uploads/barang/' . $file;
+                    }
+                }
+            }
+        }
+    }
+
+    $slugNama = buat_slug_nama_barang($nama);
+    if ($slugNama === '' || !isset($petaFileSlug[$slugNama])) {
+        return '';
+    }
+
+    $pathTemuan = $petaFileSlug[$slugNama];
+
+    // Sinkronkan ke database bila kolom foto_barang di DB masih kosong/tidak valid
+    if ($pdo !== null && $idBarang !== null && $idBarang > 0 && $fotoRel !== $pathTemuan) {
+        try {
+            $stmtSync = $pdo->prepare('UPDATE barang SET foto_barang = :foto WHERE id_barang = :id');
+            $stmtSync->execute([
+                ':foto' => $pathTemuan,
+                ':id'   => $idBarang,
+            ]);
+        } catch (Throwable) {
+            // Abaikan bila gagal update (tetap kembalikan pathTemuan untuk ditampilkan)
+        }
+    }
+
+    return $pathTemuan;
+}
+
