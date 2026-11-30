@@ -176,6 +176,16 @@ foreach ($semuaBarang as &$item) {
 }
 unset($item);
 
+// Urutkan agar barang yang tersedia selalu di atas, dan yang tidak tersedia berada di paling bawah
+usort($semuaBarang, static function (array $a, array $b): int {
+    $tersediaA = !empty($a['tersedia']) ? 1 : 0;
+    $tersediaB = !empty($b['tersedia']) ? 1 : 0;
+    if ($tersediaA !== $tersediaB) {
+        return $tersediaB <=> $tersediaA;
+    }
+    return ((int) $a['id_barang']) <=> ((int) $b['id_barang']);
+});
+
 $totalBarang  = count($semuaBarang);
 $totalHalaman = max(1, (int) ceil($totalBarang / $perHalaman));
 if ($halaman > $totalHalaman) {
