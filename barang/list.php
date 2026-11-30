@@ -109,8 +109,8 @@ require_once __DIR__ . '/../includes/header_admin.php';
                     <?php foreach ($daftarBarang as $idx => $b):
                         $nomor     = $offset + $idx + 1;
                         $idBarang  = (int) $b['id_barang'];
-                        $foto      = trim((string) ($b['foto_barang'] ?? ''));
-                        $adaFoto   = $foto !== '' && file_exists(dirname(__DIR__) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $foto));
+                        $foto      = resolusi_foto_barang($b['foto_barang'] ?? null, $b['nama_barang'] ?? null, $pdo, $idBarang);
+                        $adaFoto   = ($foto !== '');
 
                         $badgeKelas = match ($b['status_barang']) {
                             'aktif'       => 'badge-aktif',

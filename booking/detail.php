@@ -124,16 +124,9 @@ if (!$statusAktifMaster) {
 }
 
 // ── Foto Barang atau Placeholder ──────────────────────────────────────────────
-$fotoRel      = trim((string) ($barang['foto_barang'] ?? ''));
-$adaFotoFisik = false;
-$urlFoto      = '';
-if ($fotoRel !== '') {
-    $pathFisik = dirname(__DIR__) . DIRECTORY_SEPARATOR . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, ltrim($fotoRel, '/\\'));
-    if (is_file($pathFisik)) {
-        $adaFotoFisik = true;
-        $urlFoto      = base_url($fotoRel);
-    }
-}
+$fotoRel      = resolusi_foto_barang($barang['foto_barang'] ?? null, $barang['nama_barang'] ?? null, $pdo, $idBarang);
+$adaFotoFisik = ($fotoRel !== '');
+$urlFoto      = $adaFotoFisik ? base_url($fotoRel) : '';
 
 $kondisiTeks = trim((string) ($barang['kondisi_fisik'] ?? ''));
 if ($kondisiTeks === '') {

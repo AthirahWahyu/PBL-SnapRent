@@ -154,6 +154,12 @@ $besokSql    = $sekarang->modify('+1 day')->format('Y-m-d H:i:s');
 
 foreach ($semuaBarang as &$item) {
     $idBrg = (int) $item['id_barang'];
+    $item['foto_barang'] = resolusi_foto_barang(
+        $item['foto_barang'] ?? null,
+        $item['nama_barang'] ?? null,
+        $pdo,
+        $idBrg
+    );
     if ($rentangValid) {
         $sisa = $mapTersediaRentang[$idBrg] ?? 0;
         $item['tersedia']  = ($sisa > 0);
@@ -175,6 +181,16 @@ foreach ($semuaBarang as &$item) {
     }
 }
 unset($item);
+
+// Urutkan agar barang yang tersedia selalu di atas, dan yang tidak tersedia berada di paling bawah
+usort($semuaBarang, static function (array $a, array $b): int {
+    $tersediaA = !empty($a['tersedia']) ? 1 : 0;
+    $tersediaB = !empty($b['tersedia']) ? 1 : 0;
+    if ($tersediaA !== $tersediaB) {
+        return $tersediaB <=> $tersediaA;
+    }
+    return ((int) $a['id_barang']) <=> ((int) $b['id_barang']);
+});
 
 $totalBarang  = count($semuaBarang);
 $totalHalaman = max(1, (int) ceil($totalBarang / $perHalaman));
@@ -204,17 +220,9 @@ function render_kartu_produk_katalog(array $brg): string
     $namaKategori = $brg['nama_kategori'] ?? '';
     $hargaSewa    = format_rupiah($brg['harga_sewa_per_hari'] ?? 0);
     $tersedia     = !empty($brg['tersedia']);
-    $fotoRel      = trim((string) ($brg['foto_barang'] ?? ''));
-
-    $adaFotoFisik = false;
-    $urlFoto      = '';
-    if ($fotoRel !== '') {
-        $pathFisik = __DIR__ . DIRECTORY_SEPARATOR . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, ltrim($fotoRel, '/\\'));
-        if (is_file($pathFisik)) {
-            $adaFotoFisik = true;
-            $urlFoto      = base_url($fotoRel);
-        }
-    }
+    $fotoRel      = resolusi_foto_barang($brg['foto_barang'] ?? null, $namaBarang);
+    $adaFotoFisik = ($fotoRel !== '');
+    $urlFoto      = $adaFotoFisik ? base_url($fotoRel) : '';
 
     ob_start();
     ?>

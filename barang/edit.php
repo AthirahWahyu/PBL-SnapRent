@@ -29,8 +29,8 @@ try {
     redirect('barang/list.php');
 }
 
-$fotoSaatIni = trim((string) ($barang['foto_barang'] ?? ''));
-$adaFoto     = $fotoSaatIni !== '' && file_exists(dirname(__DIR__) . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $fotoSaatIni));
+$fotoSaatIni = resolusi_foto_barang($barang['foto_barang'] ?? null, $barang['nama_barang'] ?? null, $pdo, $idBarang);
+$adaFoto     = ($fotoSaatIni !== '');
 
 $judul_halaman = 'Edit Barang';
 require_once __DIR__ . '/../includes/header_admin.php';
