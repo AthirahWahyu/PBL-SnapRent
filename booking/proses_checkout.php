@@ -12,11 +12,23 @@ if (!is_post()) {
 
 csrf_verifikasi();
 
-// 1. Pastikan keranjang masih berisi barang
-$itemsKeranjang = $_SESSION['keranjang']['items'] ?? [];
-if (empty($itemsKeranjang) || !is_array($itemsKeranjang)) {
-    flash_set('error', 'Keranjang Anda kosong atau sesi telah berakhir. Silakan pilih peralatan kembali.');
-    redirect('index.php');
+$modeCheckout = trim((string) ($_POST['mode_checkout'] ?? ''));
+$isDirect     = ($modeCheckout === 'direct' && !empty($_SESSION['checkout_langsung']));
+$urlCheckoutBalik = $isDirect ? 'booking/checkout.php?mode=direct' : 'booking/checkout.php';
+
+// 1. Pastikan sumber barang masih ada
+if ($isDirect) {
+    $directData     = $_SESSION['checkout_langsung'];
+    $idDirect       = (int) ($directData['id_barang'] ?? 0);
+    $itemsKeranjang = [$idDirect => ['jumlah' => 1, 'hari' => (int) ($directData['hari'] ?? 1)]];
+    $tanggalMulai   = (string) ($directData['tanggal_mulai'] ?? date('Y-m-d'));
+} else {
+    $itemsKeranjang = $_SESSION['keranjang']['items'] ?? [];
+    if (empty($itemsKeranjang) || !is_array($itemsKeranjang)) {
+        flash_set('error', 'Keranjang Anda kosong atau sesi telah berakhir. Silakan pilih peralatan kembali.');
+        redirect('index.php');
+    }
+    $tanggalMulai = (string) ($_SESSION['keranjang']['tanggal_mulai'] ?? date('Y-m-d'));
 }
 
 // 2. Ambil & Validasi Input Form
@@ -38,18 +50,18 @@ $_SESSION['_checkout_old'] = [
 $panjangNama = mb_strlen($namaPenyewa, 'UTF-8');
 if ($panjangNama < 3 || $panjangNama > 100) {
     flash_set('error', 'Nama lengkap wajib diisi antara 3 sampai 100 karakter.');
-    redirect('booking/checkout.php');
+    redirect($urlCheckoutBalik);
 }
 
 if (!preg_match('/^\+?[0-9]{8,14}$/', $noTelepon)) {
     flash_set('error', 'Format Nomor WhatsApp/Telepon tidak valid. Gunakan 8 sampai 14 digit angka (contoh: 081234567890).');
-    redirect('booking/checkout.php');
+    redirect($urlCheckoutBalik);
 }
 
 $metodeValid = ['transfer', 'qris'];
 if (!in_array($jenisPembayaran, $metodeValid, true)) {
     flash_set('error', 'Silakan pilih metode pembayaran yang valid (Transfer Bank atau QRIS). Pembayaran tunai tidak tersedia.');
-    redirect('booking/checkout.php');
+    redirect($urlCheckoutBalik);
 }
 
 $skemaValid = ['lunas', 'dp_50'];
@@ -59,31 +71,30 @@ if (!in_array($skemaPembayaran, $skemaValid, true)) {
 
 if (!$setujuSyarat) {
     flash_set('error', 'Anda wajib menyetujui Syarat & Ketentuan penyewaan terlebih dahulu.');
-    redirect('booking/checkout.php');
+    redirect($urlCheckoutBalik);
 }
 
 // 3. Validasi & Simpan File Bukti Pembayaran
 if (empty($_FILES['bukti_pembayaran']) || ($_FILES['bukti_pembayaran']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
     flash_set('error', 'Wajib mengunggah file bukti pembayaran (struk/tangkapan layar transfer atau QRIS).');
-    redirect('booking/checkout.php');
+    redirect($urlCheckoutBalik);
 }
 
 try {
     $pathBukti = simpan_bukti_pembayaran($_FILES['bukti_pembayaran']);
 } catch (RuntimeException $re) {
     flash_set('error', $re->getMessage());
-    redirect('booking/checkout.php');
+    redirect($urlCheckoutBalik);
 }
 
-// 3. Validasi Rentang Waktu & Durasi dari Keranjang
+// 4. Validasi Rentang Waktu & Durasi
 $tzJakarta = new DateTimeZone('Asia/Jakarta');
 $sekarang  = new DateTimeImmutable('now', $tzJakarta);
 $hariIni   = $sekarang->format('Y-m-d');
 
-$tanggalMulai = (string) ($_SESSION['keranjang']['tanggal_mulai'] ?? $hariIni);
 if ($tanggalMulai < $hariIni) {
-    flash_set('error', 'Tanggal mulai sewa pada keranjang sudah lewat. Silakan perbarui tanggal sewa Anda.');
-    redirect('booking/checkout.php');
+    flash_set('error', 'Tanggal mulai sewa sudah lewat. Silakan perbarui tanggal sewa Anda.');
+    redirect($urlCheckoutBalik);
 }
 
 $dtTanggal = DateTimeImmutable::createFromFormat('Y-m-d', $tanggalMulai, $tzJakarta) ?: $sekarang;
@@ -213,8 +224,14 @@ try {
 
     $pdo->commit();
 
-    // D. Bersihkan keranjang & simpan id_transaksi terakhir di session (untuk booking/sukses.php)
-    unset($_SESSION['keranjang'], $_SESSION['rentang_sewa'], $_SESSION['_checkout_old']);
+    // D. Bersihkan session yang sesuai
+    if ($isDirect) {
+        // Pada mode Buy Now, keranjang belanja utama TIDAK DIHAPUS
+        unset($_SESSION['checkout_langsung'], $_SESSION['_checkout_old']);
+    } else {
+        // Pada mode checkout keranjang, bersihkan isi keranjang
+        unset($_SESSION['keranjang'], $_SESSION['rentang_sewa'], $_SESSION['_checkout_old']);
+    }
     $_SESSION['id_transaksi_terakhir'] = $idTransaksi;
 
     flash_set('sukses', 'Pesanan Anda berhasil dibuat! Admin akan memverifikasi bukti pembayaran Anda.');

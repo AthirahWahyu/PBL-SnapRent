@@ -46,19 +46,56 @@ if (!defined('_DATA_DASHBOARD_LOADED')) {
         ")->fetchColumn();
     }
 
-    /** 5. Hitung total baris transaksi untuk paginasi Rincian Hari Ini */
-    function db_hitung_rincian_hari_ini(PDO $pdo): int
+    /** 5. Hitung total baris transaksi untuk paginasi Rincian Hari Ini berdasarkan tab filter */
+    function db_hitung_rincian_hari_ini(PDO $pdo, string $tab = 'semua'): int
     {
+        $whereSql = match ($tab) {
+            'kembali' => "WHERE (t.status_transaksi = 'disewa' AND (t.waktu_rencana_kembali::DATE <= CURRENT_DATE))",
+            'pesanan' => "WHERE DATE(t.waktu_pemesanan) = CURRENT_DATE",
+            default   => "WHERE (DATE(t.waktu_pemesanan) = CURRENT_DATE OR (t.status_transaksi = 'disewa' AND t.waktu_rencana_kembali::DATE <= CURRENT_DATE))",
+        };
+
         return (int) $pdo->query("
             SELECT COUNT(*)
             FROM transaksi t
-            WHERE DATE(t.waktu_pemesanan) = CURRENT_DATE
+            {$whereSql}
         ")->fetchColumn();
     }
 
-    /** 6. Ambil daftar transaksi untuk tabel Rincian Hari Ini dengan paginasi */
-    function db_rincian_hari_ini(PDO $pdo, int $limit = 10, int $offset = 0): array
+    /** 5b. Ambil jumlah counter ringkasan per tab untuk badge filter di dasbor */
+    function db_hitung_counter_tab_hari_ini(PDO $pdo): array
     {
+        $row = $pdo->query("
+            SELECT
+                COUNT(*) FILTER (
+                    WHERE DATE(t.waktu_pemesanan) = CURRENT_DATE
+                       OR (t.status_transaksi = 'disewa' AND t.waktu_rencana_kembali::DATE <= CURRENT_DATE)
+                ) AS semua,
+                COUNT(*) FILTER (
+                    WHERE DATE(t.waktu_pemesanan) = CURRENT_DATE
+                ) AS pesanan,
+                COUNT(*) FILTER (
+                    WHERE t.status_transaksi = 'disewa' AND t.waktu_rencana_kembali::DATE <= CURRENT_DATE
+                ) AS kembali
+            FROM transaksi t
+        ")->fetch(PDO::FETCH_ASSOC);
+
+        return [
+            'semua'   => (int) ($row['semua'] ?? 0),
+            'pesanan' => (int) ($row['pesanan'] ?? 0),
+            'kembali' => (int) ($row['kembali'] ?? 0),
+        ];
+    }
+
+    /** 6. Ambil daftar transaksi untuk tabel Rincian Hari Ini dengan paginasi dan filter tab */
+    function db_rincian_hari_ini(PDO $pdo, int $limit = 10, int $offset = 0, string $tab = 'semua'): array
+    {
+        $whereSql = match ($tab) {
+            'kembali' => "WHERE (t.status_transaksi = 'disewa' AND (t.waktu_rencana_kembali::DATE <= CURRENT_DATE))",
+            'pesanan' => "WHERE DATE(t.waktu_pemesanan) = CURRENT_DATE",
+            default   => "WHERE (DATE(t.waktu_pemesanan) = CURRENT_DATE OR (t.status_transaksi = 'disewa' AND t.waktu_rencana_kembali::DATE <= CURRENT_DATE))",
+        };
+
         $stmt = $pdo->prepare("
             SELECT
                 t.id_transaksi,
@@ -73,6 +110,7 @@ if (!defined('_DATA_DASHBOARD_LOADED')) {
                 v.level_reminder,
                 COALESCE(v.mendekati_batas, FALSE) AS mendekati_batas,
                 COALESCE(v.jam_terlambat, 0) AS jam_terlambat,
+                (t.status_transaksi = 'disewa' AND t.waktu_rencana_kembali::DATE <= CURRENT_DATE) AS is_wajib_kembali,
                 COALESCE(
                     (
                         SELECT STRING_AGG(b.nama_barang, ', ' ORDER BY b.nama_barang)
@@ -85,8 +123,11 @@ if (!defined('_DATA_DASHBOARD_LOADED')) {
             FROM transaksi t
             JOIN penyewa p ON p.id_penyewa = t.id_penyewa
             LEFT JOIN v_reminder_pengembalian v ON v.id_transaksi = t.id_transaksi
-            WHERE DATE(t.waktu_pemesanan) = CURRENT_DATE
-            ORDER BY t.waktu_pemesanan DESC, t.id_transaksi DESC
+            {$whereSql}
+            ORDER BY 
+                CASE WHEN t.status_transaksi = 'disewa' AND t.waktu_rencana_kembali::DATE <= CURRENT_DATE THEN 0 ELSE 1 END ASC,
+                t.waktu_rencana_kembali ASC,
+                t.waktu_pemesanan DESC
             LIMIT :limit OFFSET :offset
         ");
         $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
@@ -160,6 +201,7 @@ if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) 
     require_once __DIR__ . '/../includes/auth.php';
     require_once __DIR__ . '/../includes/helpers.php';
     require_once __DIR__ . '/../includes/koneksi.php';
+    require_once __DIR__ . '/../includes/whatsapp.php';
 
     header('Content-Type: application/json; charset=utf-8');
     header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
@@ -174,15 +216,28 @@ if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) 
     }
 
     try {
+        $tabAktif = trim((string) ($_GET['tab'] ?? 'semua'));
+        if (!in_array($tabAktif, ['semua', 'pesanan', 'kembali'], true)) {
+            $tabAktif = 'semua';
+        }
+
         $total_disewa     = db_total_disewa($pdo);
         $sedang_disewa    = db_sedang_disewa($pdo);
         $pendapatan_hari  = db_pendapatan_hari_ini($pdo);
         $pelanggan_baru   = db_pelanggan_baru($pdo);
+        $counters_tab     = db_hitung_counter_tab_hari_ini($pdo);
 
-        $rows_hari_ini = db_rincian_hari_ini($pdo, 10, 0);
+        $rows_hari_ini = db_rincian_hari_ini($pdo, 10, 0, $tabAktif);
         $list_hari_ini = [];
         foreach ($rows_hari_ini as $idx => $r) {
             $idTrans = (int) $r['id_transaksi'];
+            $st      = (string) $r['status_transaksi'];
+            $isKembali = !empty($r['is_wajib_kembali']);
+            $urlWaReminder = '';
+            if ($st === 'disewa' && !empty($r['no_telepon'])) {
+                $urlWaReminder = buat_link_wa_reminder_kembali($r);
+            }
+
             $list_hari_ini[] = [
                 'no'                    => $idx + 1,
                 'id_transaksi'          => $idTrans,
@@ -192,11 +247,13 @@ if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) 
                 'no_telepon'            => $r['no_telepon'],
                 'waktu_mulai_sewa'      => format_tanggal($r['waktu_mulai_sewa']),
                 'waktu_rencana_kembali' => format_tanggal($r['waktu_rencana_kembali']),
-                'status_transaksi'      => (string) $r['status_transaksi'],
+                'status_transaksi'      => $st,
                 'level_reminder'        => $r['level_reminder'],
                 'mendekati_batas'       => !empty($r['mendekati_batas']),
-                'url_detail'            => base_url('transaksi/detail.php?id=' . $idTrans),
-                'url_kembali'           => base_url('pengembalian/kembali.php?id=' . $idTrans),
+                'is_wajib_kembali'      => $isKembali,
+                'url_wa_reminder'       => $urlWaReminder,
+                'url_detail'            => base_url('transaksi/detail.php?id=' . $idTrans . '&ref=dashboard'),
+                'url_kembali'           => base_url('pengembalian/kembali.php?id=' . $idTrans . '&ref=dashboard'),
             ];
         }
 
@@ -209,6 +266,7 @@ if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) 
                     'pendapatan_hari_penuh' => format_rupiah($pendapatan_hari),
                     'pelanggan_baru'        => $pelanggan_baru,
                 ],
+                'counters_tab'     => $counters_tab,
                 'rincian_hari_ini' => $list_hari_ini,
                 'waktu_server'     => date('H:i:s'),
             ],
