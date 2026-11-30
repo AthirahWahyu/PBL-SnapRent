@@ -729,26 +729,30 @@ require_once __DIR__ . '/../includes/header_admin.php';
                 </div>
 
                 <!-- Batalkan Transaksi -->
-                <div class="p-4 rounded-2xl border <?= $bolehBatalkan ? 'border-red-200 bg-red-50/30' : 'border-gray-100 bg-gray-50' ?>">
+                <div class="p-4 rounded-2xl border-2 transition-all <?= $bolehBatalkan ? 'border-red-300 bg-red-50/70 shadow-sm' : 'border-gray-100 bg-gray-50' ?>">
                     <div class="flex items-center justify-between gap-3">
                         <div>
-                            <div class="text-xs font-bold text-red-700">
-                                <?= $isDp50 ? '4. Batalkan Transaksi' : '3. Batalkan Transaksi' ?>
+                            <div class="text-xs font-extrabold text-red-700 flex items-center gap-1.5">
+                                <span><?= $isDp50 ? '4. Batalkan Transaksi' : '3. Batalkan Transaksi' ?></span>
                             </div>
-                            <p class="text-[11px] <?= $bolehBatalkan ? 'text-red-600/80' : 'text-gray-400' ?> mt-0.5">
+                            <p class="text-[11px] <?= $bolehBatalkan ? 'text-red-700 font-medium' : 'text-gray-400' ?> mt-0.5">
                                 <?= e($alasanBatalkan) ?>
                             </p>
                         </div>
-                        <form action="<?= e(base_url('transaksi/proses_status.php')) ?>"
-                              method="POST"
-                              onsubmit="return confirm('Apakah Anda yakin ingin membatalkan transaksi <?= e($kodeOrder) ?>?');">
+                        <form id="formBatalkanTransaksi"
+                              action="<?= e(base_url('transaksi/proses_status.php')) ?>"
+                              method="POST">
                             <?= csrf_field() ?>
                             <input type="hidden" name="id_transaksi" value="<?= e((string) $idTransaksi) ?>">
                             <input type="hidden" name="aksi" value="batalkan">
-                            <button type="submit"
+                            <button type="button"
+                                    id="btnBukaModalBatal"
                                     <?= !$bolehBatalkan ? 'disabled' : '' ?>
-                                    class="btn-bahaya text-xs py-2 px-4 disabled:opacity-40 disabled:cursor-not-allowed">
-                                Batalkan
+                                    class="btn-bahaya-kuat text-xs py-2.5 px-5 disabled:opacity-40 disabled:cursor-not-allowed">
+                                <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/>
+                                </svg>
+                                <span>Batalkan</span>
                             </button>
                         </form>
                     </div>
@@ -766,6 +770,80 @@ require_once __DIR__ . '/../includes/header_admin.php';
 </div>
 
 <?php require_once __DIR__ . '/../includes/footer_admin.php'; ?>
+
+<?php if ($bolehBatalkan): ?>
+<!-- Modal Pop-up Konfirmasi Pembatalan Transaksi -->
+<div id="modalKonfirmasiBatal" class="fixed inset-0 z-[9999] hidden items-center justify-center bg-black/65 backdrop-blur-xs p-4 animate-fade-in">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border-2 border-red-100 relative text-center">
+        <div class="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4 ring-8 ring-red-50">
+            <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/>
+            </svg>
+        </div>
+
+        <h3 class="text-lg font-extrabold text-gray-900 mb-1.5">Batalkan Transaksi <?= e($kodeOrder) ?>?</h3>
+        <p class="text-xs text-gray-600 mb-5 leading-relaxed">
+            Tindakan ini akan mengubah status pesanan atas nama <strong class="text-gray-900"><?= e($transaksi['nama_penyewa']) ?></strong> menjadi <strong class="text-red-600">Dibatalkan</strong> secara permanen dan mengembalikan kuota stok barang.
+        </p>
+
+        <div class="flex flex-col sm:flex-row gap-2.5">
+            <button type="button"
+                    id="btnTutupModalBatal"
+                    class="flex-1 py-2.5 px-4 rounded-full text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 transition-colors cursor-pointer">
+                Kembali
+            </button>
+            <button type="button"
+                    id="btnKonfirmasiBatalFinal"
+                    class="flex-1 py-2.5 px-5 rounded-full text-xs font-bold text-white bg-red-600 hover:bg-red-700 shadow-lg shadow-red-600/30 transition-all flex items-center justify-center gap-1.5 cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+                <span>Ya, Batalkan Sekarang</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const btnBuka   = document.getElementById('btnBukaModalBatal');
+        const modal     = document.getElementById('modalKonfirmasiBatal');
+        const btnTutup  = document.getElementById('btnTutupModalBatal');
+        const btnLanjut = document.getElementById('btnKonfirmasiBatalFinal');
+        const formBatal = document.getElementById('formBatalkanTransaksi');
+
+        if (!btnBuka || !modal || !formBatal) return;
+
+        function bukaModalBatal() {
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function tutupModalBatal() {
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        btnBuka.addEventListener('click', bukaModalBatal);
+        if (btnTutup) btnTutup.addEventListener('click', tutupModalBatal);
+
+        modal.addEventListener('click', function (e) {
+            if (e.target === modal) tutupModalBatal();
+        });
+
+        if (btnLanjut) {
+            btnLanjut.addEventListener('click', function () {
+                btnLanjut.disabled = true;
+                if (typeof formBatal.requestSubmit === 'function') {
+                    formBatal.requestSubmit();
+                } else {
+                    formBatal.submit();
+                }
+            });
+        }
+    });
+</script>
+<?php endif; ?>
 
 <?php if ($waAutoKirim && !empty($waAutoKirim['link'])): ?>
 <!-- Modal Pop-up Kirim WA Otomatis Pasca Setujui (Diletakkan di luar kontainer flex utama agar overlay menutupi seluruh layar termasuk sidebar) -->
