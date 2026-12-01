@@ -23,6 +23,7 @@ if ($isDirect) {
     }
     $tanggalMulai = (string) ($_SESSION['keranjang']['tanggal_mulai'] ?? date('Y-m-d'));
 }
+<<<<<<< Updated upstream
 
 // ── 1. Ambil & Sinkronkan Jadwal / Durasi Sewa ─────────────────
 $tzJakarta = new DateTimeZone('Asia/Jakarta');
@@ -31,6 +32,12 @@ $hariIni   = $sekarang->format('Y-m-d');
 
 if ($tanggalMulai < $hariIni) {
     $tanggalMulai = $hariIni;
+=======
+ 
+$subtotalHarian = 0;
+foreach ($keranjang as $item) {
+    $subtotalHarian += $item['harga_sewa_per_hari'] * $item['jumlah'];
+>>>>>>> Stashed changes
 }
 
 $dtTanggal = DateTimeImmutable::createFromFormat('Y-m-d', $tanggalMulai, $tzJakarta) ?: $sekarang;
