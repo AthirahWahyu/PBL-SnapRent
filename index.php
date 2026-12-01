@@ -154,6 +154,12 @@ $besokSql    = $sekarang->modify('+1 day')->format('Y-m-d H:i:s');
 
 foreach ($semuaBarang as &$item) {
     $idBrg = (int) $item['id_barang'];
+    $item['foto_barang'] = resolusi_foto_barang(
+        $item['foto_barang'] ?? null,
+        $item['nama_barang'] ?? null,
+        $pdo,
+        $idBrg
+    );
     if ($rentangValid) {
         $sisa = $mapTersediaRentang[$idBrg] ?? 0;
         $item['tersedia']  = ($sisa > 0);
@@ -176,14 +182,26 @@ foreach ($semuaBarang as &$item) {
 }
 unset($item);
 
+// Urutkan agar barang yang tersedia selalu di atas, dan yang tidak tersedia berada di paling bawah
+usort($semuaBarang, static function (array $a, array $b): int {
+    $tersediaA = !empty($a['tersedia']) ? 1 : 0;
+    $tersediaB = !empty($b['tersedia']) ? 1 : 0;
+    if ($tersediaA !== $tersediaB) {
+        return $tersediaB <=> $tersediaA;
+    }
+    return ((int) $a['id_barang']) <=> ((int) $b['id_barang']);
+});
+
 $totalBarang  = count($semuaBarang);
 $totalHalaman = max(1, (int) ceil($totalBarang / $perHalaman));
 if ($halaman > $totalHalaman) {
     $halaman = $totalHalaman;
 }
-$offset       = ($halaman - 1) * $perHalaman;
-$barangTampil = array_slice($semuaBarang, $offset, $perHalaman);
-$adaLagi      = ($halaman < $totalHalaman);
+$offset          = ($halaman - 1) * $perHalaman;
+$barangTampil    = array_slice($semuaBarang, $offset, $perHalaman);
+$adaLagi         = ($halaman < $totalHalaman);
+$ditampilkanDari = $totalBarang > 0 ? ($offset + 1) : 0;
+$ditampilkanSampai = min($offset + count($barangTampil), $totalBarang);
 
 // Teks informasi jadwal sewa
 if ($rentangValid && $mulaiSql !== null && $selesaiSql !== null) {
@@ -202,17 +220,9 @@ function render_kartu_produk_katalog(array $brg): string
     $namaKategori = $brg['nama_kategori'] ?? '';
     $hargaSewa    = format_rupiah($brg['harga_sewa_per_hari'] ?? 0);
     $tersedia     = !empty($brg['tersedia']);
-    $fotoRel      = trim((string) ($brg['foto_barang'] ?? ''));
-
-    $adaFotoFisik = false;
-    $urlFoto      = '';
-    if ($fotoRel !== '') {
-        $pathFisik = __DIR__ . DIRECTORY_SEPARATOR . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, ltrim($fotoRel, '/\\'));
-        if (is_file($pathFisik)) {
-            $adaFotoFisik = true;
-            $urlFoto      = base_url($fotoRel);
-        }
-    }
+    $fotoRel      = resolusi_foto_barang($brg['foto_barang'] ?? null, $namaBarang);
+    $adaFotoFisik = ($fotoRel !== '');
+    $urlFoto      = $adaFotoFisik ? base_url($fotoRel) : '';
 
     ob_start();
     ?>
@@ -297,9 +307,136 @@ function render_daftar_kartu_katalog(array $daftar): string
     return $html;
 }
 
+/**
+ * Bangun URL katalog lengkap dengan parameter filter & nomor halaman.
+ */
+function url_halaman_katalog(int $hal, string $mulaiInput, string $selesaiInput, ?int $idKategori, string $kataKunci): string
+{
+    $queryHal = array_filter([
+        'mulai'    => $mulaiInput !== '' ? $mulaiInput : null,
+        'selesai'  => $selesaiInput !== '' ? $selesaiInput : null,
+        'kategori' => $idKategori,
+        'q'        => $kataKunci !== '' ? $kataKunci : null,
+        'page'     => $hal > 1 ? $hal : null,
+    ], static fn($v) => $v !== null && $v !== '');
+
+    $qs = http_build_query($queryHal);
+    return base_url('index.php' . ($qs !== '' ? '?' . $qs : ''));
+}
+
+/**
+ * Render komponen navigasi paginasi katalog pelanggan.
+ */
+function render_paginasi_katalog(
+    int $halaman,
+    int $totalHalaman,
+    int $totalBarang,
+    int $ditampilkanDari,
+    int $ditampilkanSampai,
+    string $mulaiInput,
+    string $selesaiInput,
+    ?int $idKategori,
+    string $kataKunci
+): string {
+    if ($totalHalaman <= 1 || $totalBarang <= 0) {
+        return '';
+    }
+
+    // Susun daftar halaman dengan elipsis bila jumlah halaman banyak
+    $daftarItem = [];
+    if ($totalHalaman <= 7) {
+        for ($p = 1; $p <= $totalHalaman; $p++) {
+            $daftarItem[] = $p;
+        }
+    } else {
+        $daftarItem[] = 1;
+        $awal  = max(2, $halaman - 1);
+        $akhir = min($totalHalaman - 1, $halaman + 1);
+
+        if ($halaman <= 3) {
+            $awal  = 2;
+            $akhir = 4;
+        } elseif ($halaman >= $totalHalaman - 2) {
+            $awal  = $totalHalaman - 3;
+            $akhir = $totalHalaman - 1;
+        }
+
+        if ($awal > 2) {
+            $daftarItem[] = '...';
+        }
+        for ($p = $awal; $p <= $akhir; $p++) {
+            $daftarItem[] = $p;
+        }
+        if ($akhir < $totalHalaman - 1) {
+            $daftarItem[] = '...';
+        }
+        $daftarItem[] = $totalHalaman;
+    }
+
+    ob_start();
+    ?>
+    <div class="paginasi-katalog">
+        <div class="paginasi-katalog__info">
+            Halaman <strong class="text-[#111111]"><?= $halaman ?></strong> dari <strong class="text-[#111111]"><?= $totalHalaman ?></strong>
+            <span class="text-gray-400 mx-1">&bull;</span>
+            Menampilkan <strong class="text-[#111111]"><?= $ditampilkanDari ?>&ndash;<?= $ditampilkanSampai ?></strong> dari <strong class="text-[#111111]"><?= $totalBarang ?></strong> peralatan
+        </div>
+
+        <div class="paginasi-katalog__kontrol">
+            <?php if ($halaman > 1): ?>
+                <a href="<?= e(url_halaman_katalog($halaman - 1, $mulaiInput, $selesaiInput, $idKategori, $kataKunci)) ?>"
+                   class="paginasi-katalog__tombol paginasi-katalog__tombol--nav"
+                   data-page="<?= $halaman - 1 ?>"
+                   aria-label="Halaman sebelumnya">
+                    &larr; Sebelumnya
+                </a>
+            <?php else: ?>
+                <span class="paginasi-katalog__tombol paginasi-katalog__tombol--nav paginasi-katalog__tombol--nonaktif"
+                      aria-disabled="true">
+                    &larr; Sebelumnya
+                </span>
+            <?php endif; ?>
+
+            <div class="paginasi-katalog__angka">
+                <?php foreach ($daftarItem as $item): ?>
+                    <?php if ($item === '...'): ?>
+                        <span class="paginasi-katalog__elipsis" aria-hidden="true">&hellip;</span>
+                    <?php else:
+                        $p = (int) $item;
+                        $aktif = ($p === $halaman);
+                    ?>
+                        <a href="<?= e(url_halaman_katalog($p, $mulaiInput, $selesaiInput, $idKategori, $kataKunci)) ?>"
+                           class="paginasi-katalog__tombol paginasi-katalog__tombol--nomor <?= $aktif ? 'paginasi-katalog__tombol--aktif' : '' ?>"
+                           data-page="<?= $p ?>"
+                           <?= $aktif ? 'aria-current="page"' : '' ?>
+                           aria-label="Halaman <?= $p ?>">
+                            <?= $p ?>
+                        </a>
+                    <?php endif; ?>
+                <?php endforeach; ?>
+            </div>
+
+            <?php if ($halaman < $totalHalaman): ?>
+                <a href="<?= e(url_halaman_katalog($halaman + 1, $mulaiInput, $selesaiInput, $idKategori, $kataKunci)) ?>"
+                   class="paginasi-katalog__tombol paginasi-katalog__tombol--nav"
+                   data-page="<?= $halaman + 1 ?>"
+                   aria-label="Halaman berikutnya">
+                    Berikutnya &rarr;
+                </a>
+            <?php else: ?>
+                <span class="paginasi-katalog__tombol paginasi-katalog__tombol--nav paginasi-katalog__tombol--nonaktif"
+                      aria-disabled="true">
+                    Berikutnya &rarr;
+                </span>
+            <?php endif; ?>
+        </div>
+    </div>
+    <?php
+    return (string) ob_get_clean();
+}
+
 // ── 5. Respons JSON untuk Permintaan Fetch (Tanpa Reload Halaman) ─────────────
 if (isset($_GET['ajax']) && $_GET['ajax'] === '1') {
-    $ditampilkanSampai = min($offset + count($barangTampil), $totalBarang);
     kirim_json('ok', [
         'validasi_error'     => $validasiError,
         'rentang_aktif'      => $rentangValid,
@@ -309,18 +446,30 @@ if (isset($_GET['ajax']) && $_GET['ajax'] === '1') {
         'teks_info_jadwal'   => $teksInfoJadwal,
         'total_barang'       => $totalBarang,
         'total_tersedia'     => $totalTersedia,
+        'ditampilkan_dari'   => $ditampilkanDari,
         'ditampilkan_sampai' => $ditampilkanSampai,
         'halaman_sekarang'   => $halaman,
         'total_halaman'      => $totalHalaman,
         'ada_lagi'           => $adaLagi,
         'html_kartu'         => render_daftar_kartu_katalog($barangTampil),
+        'html_paginasi'      => render_paginasi_katalog(
+            $halaman,
+            $totalHalaman,
+            $totalBarang,
+            $ditampilkanDari,
+            $ditampilkanSampai,
+            $mulaiInput,
+            $selesaiInput,
+            $idKategori,
+            $kataKunci
+        ),
     ]);
 }
 
 // ── 6. Render Halaman HTML Katalog ────────────────────────────────────────────
 $judul_halaman = 'Temukan Kamera Impianmu';
 $minDatetimeInput = $sekarang->format('Y-m-d\TH:i');
-$ditampilkanSampaiAwal = min($offset + count($barangTampil), $totalBarang);
+$labelRentangAwal = $totalBarang > 0 ? ($ditampilkanDari . '–' . $ditampilkanSampai) : '0';
 
 require_once __DIR__ . '/includes/header.php';
 ?>
@@ -338,7 +487,7 @@ require_once __DIR__ . '/includes/header.php';
             </p>
         </div>
         <div class="text-xs font-medium text-gray-500" id="ringkasanJumlahKatalog">
-            Menampilkan <strong class="text-[#111111]" id="angkaDitampilkan"><?= (int) $ditampilkanSampaiAwal ?></strong>
+            Menampilkan <strong class="text-[#111111]" id="angkaDitampilkan"><?= e($labelRentangAwal) ?></strong>
             dari <strong class="text-[#111111]" id="angkaTotalBarang"><?= (int) $totalBarang ?></strong> peralatan
             (<span id="angkaTotalTersedia"><?= (int) $totalTersedia ?></span> tersedia)
         </div>
@@ -472,36 +621,22 @@ require_once __DIR__ . '/includes/header.php';
         </div>
     </section>
 
-    <!-- Area Paginasi / Tombol "Muat lebih banyak" (24 kartu per halaman) -->
-    <div id="wadahMuatLebihBanyak"
-         class="pt-4 pb-2 flex flex-col items-center justify-center gap-3 <?= !$adaLagi ? 'hidden' : '' ?>">
-        <button type="button"
-                id="btnMuatLebihBanyak"
-                class="btn-sekunder px-6 py-2.5 text-sm"
-                data-next-page="<?= (int) ($halaman + 1) ?>">
-            Muat lebih banyak
-        </button>
-
-        <!-- Fallback navigasi halaman bila JavaScript dinonaktifkan -->
-        <noscript>
-            <div class="flex flex-wrap items-center justify-center gap-2 mt-2">
-                <?php for ($p = 1; $p <= $totalHalaman; $p++):
-                    $queryHal = array_filter([
-                        'mulai'    => $mulaiInput !== '' ? $mulaiInput : null,
-                        'selesai'  => $selesaiInput !== '' ? $selesaiInput : null,
-                        'kategori' => $idKategori,
-                        'q'        => $kataKunci !== '' ? $kataKunci : null,
-                        'page'     => $p,
-                    ]);
-                ?>
-                    <a href="<?= e(base_url('index.php?' . http_build_query($queryHal))) ?>"
-                       class="<?= $p === $halaman ? 'btn-utama' : 'btn-sekunder' ?> px-3 py-1 text-xs">
-                        <?= $p ?>
-                    </a>
-                <?php endfor; ?>
-            </div>
-        </noscript>
-    </div>
+    <!-- Navigasi Paginasi Halaman Katalog (24 kartu per halaman) -->
+    <nav id="wadahPaginasiKatalog"
+         aria-label="Navigasi Halaman Katalog"
+         class="<?= $totalHalaman <= 1 ? 'hidden' : '' ?>">
+        <?= render_paginasi_katalog(
+            $halaman,
+            $totalHalaman,
+            $totalBarang,
+            $ditampilkanDari,
+            $ditampilkanSampai,
+            $mulaiInput,
+            $selesaiInput,
+            $idKategori,
+            $kataKunci
+        ) ?>
+    </nav>
 
 </div>
 

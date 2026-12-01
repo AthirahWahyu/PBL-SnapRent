@@ -205,7 +205,7 @@ $menuPelanggan = [
     <?php
     $flashesPelanggan = flash_get();
     if (!empty($flashesPelanggan)): ?>
-        <div class="wadah-pelanggan mb-6 space-y-3">
+        <div class="wadah-pelanggan mb-6 space-y-3 no-print sembunyikan-saat-cetak">
             <?php foreach ($flashesPelanggan as $tipe => $pesan):
                 $kelasFlash = match ($tipe) {
                     'sukses' => 'flash--sukses',

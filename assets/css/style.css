@@ -688,6 +688,124 @@ body {
     animation: putarSpinner 0.7s linear infinite;
 }
 
+/* Navigasi Paginasi Halaman Katalog */
+.paginasi-katalog {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1.25rem 1.5rem;
+    margin-top: 0.5rem;
+    border-radius: 20px;
+    border: 1.5px solid var(--garis);
+    background-color: var(--kartu);
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.03);
+}
+
+@media (min-width: 768px) {
+    .paginasi-katalog {
+        flex-direction: row;
+    }
+}
+
+.paginasi-katalog__info {
+    font-size: 0.8125rem;
+    color: var(--teks-sekunder);
+    text-align: center;
+}
+
+@media (min-width: 768px) {
+    .paginasi-katalog__info {
+        text-align: left;
+    }
+}
+
+.paginasi-katalog__kontrol {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+}
+
+.paginasi-katalog__angka {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+}
+
+.paginasi-katalog__tombol {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 36px;
+    border-radius: 9999px;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    font-family: 'Poppins', sans-serif;
+    text-decoration: none;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.paginasi-katalog__tombol--nav {
+    padding: 0 1rem;
+    border: 1.5px solid var(--garis-input);
+    background-color: var(--kartu);
+    color: var(--teks-utama);
+}
+
+.paginasi-katalog__tombol--nav:hover:not(.paginasi-katalog__tombol--nonaktif) {
+    background-color: var(--arang);
+    border-color: var(--arang);
+    color: var(--kartu);
+}
+
+.paginasi-katalog__tombol--nomor {
+    min-width: 36px;
+    padding: 0 0.625rem;
+    border: 1.5px solid transparent;
+    background-color: var(--latar-ringan);
+    color: var(--teks-isi);
+}
+
+.paginasi-katalog__tombol--nomor:hover:not(.paginasi-katalog__tombol--aktif) {
+    background-color: var(--garis);
+    color: var(--arang);
+}
+
+.paginasi-katalog__tombol--aktif {
+    background-color: var(--arang);
+    border-color: var(--arang);
+    color: var(--kartu);
+    pointer-events: none;
+}
+
+.paginasi-katalog__tombol--nonaktif {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: none;
+    background-color: var(--baris-abu);
+    border-color: var(--garis);
+    color: var(--teks-redup);
+}
+
+.paginasi-katalog__elipsis {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    height: 36px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--teks-redup);
+    user-select: none;
+}
+
 /* ── 8B. Pop-up Detail Produk & Item Keranjang (Tahap C3) ─────────────────── */
 .detail-produk-grid {
     display: grid;
@@ -879,26 +997,124 @@ body {
     color: var(--kartu);
 }
 
-/* Aturan cetak untuk halaman sukses/resi */
+/* Aturan cetak untuk halaman sukses/resi (dipadatkan agar pas 1 halaman A4) */
 @media print {
+    @page {
+        size: A4 portrait;
+        margin: 10mm 12mm;
+    }
+
     .navbar-pelanggan,
     .footer-pelanggan,
     .sembunyikan-saat-cetak,
+    .no-print,
+    .flash-message,
     #toastContainer,
     dialog {
         display: none !important;
     }
 
+    html,
     body,
-    main {
+    main,
+    .nota-cetak-section {
         background: #ffffff !important;
         padding: 0 !important;
         margin: 0 !important;
+        min-height: 0 !important;
+        height: auto !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
     }
 
-    .checkout-section-card {
+    .nota-cetak-wadah {
+        max-width: 100% !important;
+        padding: 0 !important;
+    }
+
+    .checkout-section-card,
+    .nota-cetak-kartu {
         box-shadow: none !important;
-        border: 1px solid #d1d5db !important;
+        border: 1.5px solid #d1d5db !important;
+        border-radius: 16px !important;
+        padding: 0 !important;
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    .nota-cetak-banner {
+        padding: 0.875rem 1.25rem !important;
+    }
+
+    .nota-cetak-ikon {
+        width: 38px !important;
+        height: 38px !important;
+        margin-bottom: 0.375rem !important;
+    }
+
+    .nota-cetak-ikon svg {
+        width: 20px !important;
+        height: 20px !important;
+    }
+
+    .nota-cetak-judul {
+        font-size: 1.15rem !important;
+        line-height: 1.3 !important;
+    }
+
+    .nota-cetak-subjudul {
+        font-size: 0.72rem !important;
+        margin-top: 0.2rem !important;
+    }
+
+    .nota-cetak-kode {
+        margin-top: 0.5rem !important;
+        padding: 0.4rem 1rem !important;
+        border-radius: 12px !important;
+    }
+
+    .nota-cetak-body {
+        padding: 0.875rem 1.25rem !important;
+    }
+
+    .nota-cetak-body > * + * {
+        margin-top: 0.65rem !important;
+    }
+
+    .nota-cetak-info {
+        padding: 0.65rem 0.875rem !important;
+        gap: 0.5rem !important;
+    }
+
+    .nota-cetak-info .space-y-2\.5 > * + * {
+        margin-top: 0.35rem !important;
+    }
+
+    .nota-cetak-peralatan-head {
+        margin-bottom: 0.35rem !important;
+    }
+
+    .nota-cetak-item {
+        padding: 0.45rem 0.75rem !important;
+    }
+
+    .nota-cetak-total {
+        padding: 0.65rem 0.875rem !important;
+        background-color: #111827 !important;
+        color: #ffffff !important;
+    }
+
+    .nota-cetak-instruksi {
+        padding: 0.65rem 0.875rem !important;
+    }
+
+    .nota-cetak-list {
+        font-size: 0.68rem !important;
+        line-height: 1.35 !important;
+    }
+
+    .nota-cetak-list > * + * {
+        margin-top: 0.2rem !important;
     }
 }
 
@@ -1208,18 +1424,18 @@ dialog.dialog-drawer {
     padding-bottom: 1.5rem;
 }
 
-/* Tautan tunggal Masuk Admin berukuran 12px dan warna teks sekunder di baris paling bawah */
-.tautan-masuk-admin {
-    font-size: 12px;
-    line-height: 1.4;
-    color: var(--teks-sekunder);
+/* Tautan Masuk Admin tersembunyi di teks copyright tanpa reaksi kursor/hover */
+.tautan-masuk-admin,
+.tautan-masuk-admin:hover,
+.tautan-masuk-admin:focus,
+.tautan-masuk-admin:active,
+.tautan-masuk-admin:visited {
+    font-size: inherit;
+    line-height: inherit;
+    color: inherit;
     text-decoration: none;
-    transition: color 0.15s ease;
-}
-
-.tautan-masuk-admin:hover {
-    color: var(--arang);
-    text-decoration: underline;
+    cursor: default;
+    outline: none;
 }
 
 /* ── 12. Utilitas Animasi & Teks ──────────────────────────────────────────── */

@@ -3,7 +3,7 @@
  * Interaksi Halaman Katalog Pelanggan (Tahap C2):
  * 1. Validasi rentang waktu di sisi browser (waktu mulai tidak di masa lalu, selesai > mulai)
  * 2. Penerapan filter kategori, pencarian nama, dan rentang tanggal tanpa reload via fetch JSON
- * 3. Penanganan keadaan memuat (loading), keadaan kosong (empty state), dan tombol "Muat lebih banyak" (24 kartu/halaman)
+ * 3. Penanganan keadaan memuat (loading), keadaan kosong (empty state), dan navigasi pagination (24 kartu/halaman)
  */
 
 (function (window, document) {
@@ -19,8 +19,7 @@
         const inputCari          = document.getElementById('filterCari');
         const btnReset           = document.getElementById('btnResetFilter');
         const btnResetKosong     = document.getElementById('btnResetDariKosong');
-        const btnMuatLebih       = document.getElementById('btnMuatLebihBanyak');
-        const wadahMuatLebih     = document.getElementById('wadahMuatLebihBanyak');
+        const wadahPaginasi      = document.getElementById('wadahPaginasiKatalog');
 
         const kotakInfoJadwal    = document.getElementById('kotakInfoJadwal');
         const teksInfoJadwal     = document.getElementById('teksInfoJadwal');
@@ -119,12 +118,12 @@
         /**
          * Muat data katalog dari server menggunakan fetch tanpa reload halaman.
          *
-         * @param {object} opsi { halaman: number, append: boolean, resetJadwal: boolean }
+         * @param {object} opsi { halaman: number, scrollKeAtas: boolean, resetJadwal: boolean }
          */
         async function muatKatalog(opsi = {}) {
-            const halaman     = opsi.halaman || 1;
-            const modeAppend  = Boolean(opsi.append);
-            const resetJadwal = Boolean(opsi.resetJadwal);
+            const halaman      = opsi.halaman || 1;
+            const scrollKeAtas = Boolean(opsi.scrollKeAtas);
+            const resetJadwal  = Boolean(opsi.resetJadwal);
 
             const cekTanggal = validasiRentangBrowser();
             perbaruiTombolReset();
@@ -154,8 +153,8 @@
 
             sedangMemuat = true;
             if (indikatorMemuat) indikatorMemuat.classList.remove('hidden');
-            if (wadahHasil && !modeAppend) wadahHasil.classList.add('katalog-sedang-memuat');
-            if (btnMuatLebih) btnMuatLebih.disabled = true;
+            if (wadahHasil) wadahHasil.classList.add('katalog-sedang-memuat');
+            if (wadahPaginasi) wadahPaginasi.classList.add('katalog-sedang-memuat');
 
             const urlFetch = (window.SnapRent ? window.SnapRent.baseUrl('index.php') : 'index.php') + '?' + params.toString();
             const res = window.SnapRent
@@ -165,7 +164,7 @@
             sedangMemuat = false;
             if (indikatorMemuat) indikatorMemuat.classList.add('hidden');
             if (wadahHasil) wadahHasil.classList.remove('katalog-sedang-memuat');
-            if (btnMuatLebih) btnMuatLebih.disabled = false;
+            if (wadahPaginasi) wadahPaginasi.classList.remove('katalog-sedang-memuat');
 
             if (!res || res.status !== 'ok' || !res.data) {
                 if (window.SnapRent && window.SnapRent.toast) {
@@ -193,11 +192,7 @@
 
             // Perbarui kartu di grid
             if (gridKatalog) {
-                if (modeAppend) {
-                    gridKatalog.insertAdjacentHTML('beforeend', data.html_kartu || '');
-                } else {
-                    gridKatalog.innerHTML = data.html_kartu || '';
-                }
+                gridKatalog.innerHTML = data.html_kartu || '';
                 gridKatalog.dataset.halamanSekarang = String(data.halaman_sekarang || 1);
                 gridKatalog.dataset.totalHalaman = String(data.total_halaman || 1);
                 gridKatalog.classList.toggle('hidden', Number(data.total_barang) === 0);
@@ -209,18 +204,26 @@
             }
 
             // Perbarui angka ringkasan
-            if (elAngkaDitampilkan) elAngkaDitampilkan.textContent = String(data.ditampilkan_sampai ?? 0);
-            if (elAngkaTotal)       elAngkaTotal.textContent       = String(data.total_barang ?? 0);
-            if (elAngkaTersedia)    elAngkaTersedia.textContent    = String(data.total_tersedia ?? 0);
+            if (elAngkaDitampilkan) {
+                const totalBrg = Number(data.total_barang ?? 0);
+                const dari     = Number(data.ditampilkan_dari ?? 0);
+                const sampai   = Number(data.ditampilkan_sampai ?? 0);
+                elAngkaDitampilkan.textContent = totalBrg > 0 ? (dari + '–' + sampai) : '0';
+            }
+            if (elAngkaTotal)    elAngkaTotal.textContent    = String(data.total_barang ?? 0);
+            if (elAngkaTersedia) elAngkaTersedia.textContent = String(data.total_tersedia ?? 0);
 
-            // Tombol "Muat lebih banyak"
-            if (wadahMuatLebih && btnMuatLebih) {
-                if (data.ada_lagi) {
-                    wadahMuatLebih.classList.remove('hidden');
-                    btnMuatLebih.dataset.nextPage = String((Number(data.halaman_sekarang) || 1) + 1);
-                } else {
-                    wadahMuatLebih.classList.add('hidden');
-                }
+            // Perbarui navigasi paginasi
+            if (wadahPaginasi) {
+                const totalHal = Number(data.total_halaman || 1);
+                wadahPaginasi.innerHTML = data.html_paginasi || '';
+                wadahPaginasi.classList.toggle('hidden', totalHal <= 1 || Number(data.total_barang) === 0);
+            }
+
+            // Gulir ke bagian atas katalog bila berpindah halaman
+            if (scrollKeAtas && wadahHasil) {
+                const targetScroll = formFilter || wadahHasil;
+                targetScroll.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
 
             // Perbarui URL di address bar tanpa reload
@@ -236,6 +239,10 @@
                 if (inputCari && inputCari.value.trim() !== '') {
                     urlBersih.set('q', inputCari.value.trim());
                 }
+                const halAktif = Number(data.halaman_sekarang || 1);
+                if (halAktif > 1) {
+                    urlBersih.set('page', String(halAktif));
+                }
                 const qs = urlBersih.toString();
                 const pathBaru = window.location.pathname + (qs ? '?' + qs : '');
                 window.history.replaceState(null, '', pathBaru);
@@ -247,7 +254,7 @@
             ev.preventDefault();
             const cek = validasiRentangBrowser();
             if (!cek.valid) return;
-            muatKatalog({ halaman: 1, append: false, dariSubmitTanggal: true });
+            muatKatalog({ halaman: 1, dariSubmitTanggal: true });
         });
 
         // 2. Perubahan input tanggal mulai / selesai
@@ -259,7 +266,6 @@
                 if (cek.valid) {
                     muatKatalog({
                         halaman: 1,
-                        append: false,
                         resetJadwal: !cek.lengkap
                     });
                 }
@@ -269,7 +275,7 @@
         // 3. Perubahan dropdown kategori
         if (selectKategori) {
             selectKategori.addEventListener('change', function () {
-                muatKatalog({ halaman: 1, append: false });
+                muatKatalog({ halaman: 1 });
             });
         }
 
@@ -279,7 +285,7 @@
                 perbaruiTombolReset();
                 if (timerDebounceCari) clearTimeout(timerDebounceCari);
                 timerDebounceCari = setTimeout(function () {
-                    muatKatalog({ halaman: 1, append: false });
+                    muatKatalog({ halaman: 1 });
                 }, 280);
             });
         }
@@ -292,7 +298,7 @@
             if (inputCari)      inputCari.value = '';
             setPesanErrorValidasi(null);
             perbaruiTombolReset();
-            muatKatalog({ halaman: 1, append: false, resetJadwal: true });
+            muatKatalog({ halaman: 1, resetJadwal: true });
         }
 
         if (btnReset) {
@@ -302,12 +308,15 @@
             btnResetKosong.addEventListener('click', lakukanResetFilter);
         }
 
-        // 6. Tombol "Muat lebih banyak" (24 kartu berikutnya)
-        if (btnMuatLebih) {
-            btnMuatLebih.addEventListener('click', function () {
+        // 6. Navigasi Paginasi Katalog (klik nomor halaman / Sebelumnya / Berikutnya)
+        if (wadahPaginasi) {
+            wadahPaginasi.addEventListener('click', function (ev) {
+                const tombolHal = ev.target.closest('a[data-page]');
+                if (!tombolHal) return;
+                ev.preventDefault();
                 if (sedangMemuat) return;
-                const nextPage = parseInt(btnMuatLebih.dataset.nextPage || '2', 10) || 2;
-                muatKatalog({ halaman: nextPage, append: true });
+                const halamanTujuan = parseInt(tombolHal.getAttribute('data-page') || '1', 10) || 1;
+                muatKatalog({ halaman: halamanTujuan, scrollKeAtas: true });
             });
         }
 

@@ -224,6 +224,19 @@ require_once __DIR__ . '/../includes/header_admin.php';
     </div>
 
     <div class="flex items-center gap-2.5">
+        <?php
+        $refKembali = trim((string) ($_GET['ref'] ?? ''));
+        $urlKembaliAsal = ($refKembali === 'dashboard')
+            ? base_url('dashboard/index.php')
+            : base_url('transaksi/list.php');
+        $labelKembaliAsal = ($refKembali === 'dashboard')
+            ? '&larr; Kembali ke Dashboard'
+            : '&larr; Kembali ke Daftar';
+        ?>
+        <a href="<?= e($urlKembaliAsal) ?>"
+           class="btn-sekunder inline-flex items-center gap-2 text-xs">
+            <span><?= $labelKembaliAsal ?></span>
+        </a>
         <a href="<?= e(base_url('pengembalian/riwayat.php')) ?>"
            class="btn-sekunder inline-flex items-center gap-2 text-xs">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -232,7 +245,7 @@ require_once __DIR__ . '/../includes/header_admin.php';
             <span>Lihat Riwayat Selesai</span>
         </a>
         <?php if ($trx): ?>
-            <a href="<?= e(base_url('transaksi/detail.php?id=' . (int) $trx['id_transaksi'])) ?>"
+            <a href="<?= e(base_url('transaksi/detail.php?id=' . (int) $trx['id_transaksi'] . ($refKembali ? '&ref=' . urlencode($refKembali) : ''))) ?>"
                class="btn-sekunder inline-flex items-center gap-2 text-xs">
                 <span>Detail Transaksi</span>
             </a>

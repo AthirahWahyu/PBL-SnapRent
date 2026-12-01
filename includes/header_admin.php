@@ -145,26 +145,51 @@ $daftarMenu = require __DIR__ . '/menu_admin.php';
     </header>
 
     <!-- AREA KONTEN + SCROLL -->
-    <main class="flex-1 overflow-y-auto p-5 md:p-7 lg:p-8 relative z-10">
+    <main id="mainKontenAdmin" class="flex-1 overflow-y-auto p-5 md:p-7 lg:p-8 relative z-10">
 
-        <!-- Notifikasi Flash Message -->
+        <!-- Notifikasi Pop-up Flash Message -->
         <?php if (function_exists('flash_get')): ?>
-            <?php foreach (flash_get() as $tipe => $pesan):
-                $kelas = match ($tipe) {
-                    'sukses' => 'flash--sukses',
-                    'error'  => 'flash--error',
-                    default  => 'flash--info',
-                };
-            ?>
-                <div class="flash-message <?= $kelas ?> mb-5 flex items-start gap-3 animate-fade-in" role="alert">
-                    <span class="mt-0.5 flex-shrink-0">
-                        <?= $tipe === 'sukses' ? '✅' : ($tipe === 'error' ? '❌' : 'ℹ️') ?>
-                    </span>
-                    <span><?= e($pesan) ?></span>
-                    <button type="button"
-                            data-dismiss="flash"
-                            class="ml-auto text-current opacity-50 hover:opacity-100 leading-none text-lg cursor-pointer"
-                            aria-label="Tutup">×</button>
+            <?php $daftarFlash = flash_get(); ?>
+            <?php if (!empty($daftarFlash)): ?>
+                <div id="wadahPopupFlash" class="fixed top-5 right-5 z-[9990] flex flex-col gap-3 w-full max-w-sm pointer-events-none px-4 sm:px-0">
+                    <?php foreach ($daftarFlash as $tipe => $pesan):
+                        $kelas = match ($tipe) {
+                            'sukses' => 'flash-popup--sukses',
+                            'error'  => 'flash-popup--error',
+                            default  => 'flash-popup--info',
+                        };
+                        $judulFlash = match ($tipe) {
+                            'sukses' => 'Berhasil',
+                            'error'  => 'Terjadi Kesalahan',
+                            default  => 'Informasi',
+                        };
+                    ?>
+                        <div class="flash-message flash-popup <?= $kelas ?> pointer-events-auto flex items-start gap-3 animate-fade-in" role="alert">
+                            <span class="flash-popup__ikon flex-shrink-0">
+                                <?php if ($tipe === 'sukses'): ?>
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                                    </svg>
+                                <?php elseif ($tipe === 'error'): ?>
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z"/>
+                                    </svg>
+                                <?php else: ?>
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z"/>
+                                    </svg>
+                                <?php endif; ?>
+                            </span>
+                            <div class="flex-1 min-w-0">
+                                <div class="text-xs font-bold tracking-wide uppercase opacity-80 mb-0.5"><?= e($judulFlash) ?></div>
+                                <div class="text-xs font-medium leading-relaxed break-words"><?= e($pesan) ?></div>
+                            </div>
+                            <button type="button"
+                                    data-dismiss="flash"
+                                    class="ml-1 text-current opacity-60 hover:opacity-100 leading-none text-lg cursor-pointer p-1 -mr-1 -mt-1"
+                                    aria-label="Tutup">×</button>
+                        </div>
+                    <?php endforeach; ?>
                 </div>
-            <?php endforeach; ?>
+            <?php endif; ?>
         <?php endif; ?>

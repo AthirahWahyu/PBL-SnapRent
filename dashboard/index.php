@@ -2,26 +2,33 @@
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/helpers.php';
 require_once __DIR__ . '/../includes/koneksi.php';
+require_once __DIR__ . '/../includes/whatsapp.php';
 require_once __DIR__ . '/data_dashboard.php';
 
 wajib_login();
 
-// ── Ambil data 4 kartu statistik ─────────────────────────────────────────────
+// ── Ambil data 4 kartu statistik & counter tab ─────────────────────────────────
 $total_disewa    = db_total_disewa($pdo);
 $sedang_disewa   = db_sedang_disewa($pdo);
 $pendapatan_hari = db_pendapatan_hari_ini($pdo);
 $pelanggan_baru  = db_pelanggan_baru($pdo);
+$counters_tab    = db_hitung_counter_tab_hari_ini($pdo);
 
-// ── Paginasi & data Rincian Hari Ini ─────────────────────────────────────────
+// ── Filter Tab & Paginasi Rincian Hari Ini ──────────────────────────────────
+$tab           = trim((string) ($_GET['tab'] ?? 'semua'));
+if (!in_array($tab, ['semua', 'pesanan', 'kembali'], true)) {
+    $tab = 'semua';
+}
+
 $halaman       = ambil_int('page', 'get') ?? 1;
 $per_halaman   = 10;
-$total_baris   = db_hitung_rincian_hari_ini($pdo);
+$total_baris   = db_hitung_rincian_hari_ini($pdo, $tab);
 $total_halaman = max(1, (int) ceil($total_baris / $per_halaman));
 if ($halaman > $total_halaman) {
     $halaman = $total_halaman;
 }
 $offset           = ($halaman - 1) * $per_halaman;
-$rincian_hari_ini = db_rincian_hari_ini($pdo, $per_halaman, $offset);
+$rincian_hari_ini = db_rincian_hari_ini($pdo, $per_halaman, $offset, $tab);
 
 $judul_halaman = 'Dashboard';
 require_once __DIR__ . '/../includes/header_admin.php';
@@ -110,32 +117,63 @@ require_once __DIR__ . '/../includes/header_admin.php';
      ═══════════════════════════════════════════════════════════════════════ -->
 <section class="bg-white rounded-[24px] p-6 md:p-8 shadow-sm mb-6">
 
-    <h2 class="text-lg font-bold text-[#111111] mb-4">Rincian Hari Ini</h2>
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+        <div>
+            <h2 class="text-lg font-bold text-[#111111]">Aktivitas &amp; Rincian Hari Ini</h2>
+            <p class="text-xs text-gray-500 mt-0.5">Pantau pesanan yang masuk serta jadwal unit yang wajib kembali hari ini.</p>
+        </div>
+
+        <!-- Filter Tab Pill Cepat -->
+        <div class="flex items-center gap-1.5 bg-gray-100 p-1 rounded-full text-xs font-semibold self-start sm:self-auto select-none">
+            <a href="<?= e(base_url('dashboard/index.php?tab=semua')) ?>"
+               class="px-3.5 py-1.5 rounded-full transition-all flex items-center gap-1.5 <?= $tab === 'semua' ? 'bg-black text-white shadow-sm' : 'text-gray-600 hover:text-black' ?>">
+                <span>Semua</span>
+                <span id="badgeTabSemua" class="text-[10px] px-1.5 py-0.2 rounded-full <?= $tab === 'semua' ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-700' ?>">
+                    <?= $counters_tab['semua'] ?>
+                </span>
+            </a>
+            <a href="<?= e(base_url('dashboard/index.php?tab=pesanan')) ?>"
+               class="px-3.5 py-1.5 rounded-full transition-all flex items-center gap-1.5 <?= $tab === 'pesanan' ? 'bg-black text-white shadow-sm' : 'text-gray-600 hover:text-black' ?>">
+                <span>📥 Pesanan Masuk</span>
+                <span id="badgeTabPesanan" class="text-[10px] px-1.5 py-0.2 rounded-full <?= $tab === 'pesanan' ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-700' ?>">
+                    <?= $counters_tab['pesanan'] ?>
+                </span>
+            </a>
+            <a href="<?= e(base_url('dashboard/index.php?tab=kembali')) ?>"
+               class="px-3.5 py-1.5 rounded-full transition-all flex items-center gap-1.5 <?= $tab === 'kembali' ? 'bg-rose-600 text-white shadow-sm' : 'text-gray-600 hover:text-rose-600' ?>">
+                <span>⏰ Pengembalian</span>
+                <span id="badgeTabKembali" class="text-[10px] px-1.5 py-0.2 rounded-full <?= $tab === 'kembali' ? 'bg-white/20 text-white' : ($counters_tab['kembali'] > 0 ? 'bg-rose-100 text-rose-700 font-bold' : 'bg-gray-200 text-gray-700') ?>">
+                    <?= $counters_tab['kembali'] ?>
+                </span>
+            </a>
+        </div>
+    </div>
 
     <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse">
+        <table class="w-full text-left border-collapse text-xs">
             <thead>
-                <tr class="bg-black text-white text-xs font-bold">
-                    <th class="py-3 px-4 rounded-l-xl w-14">NO</th>
-                    <th class="py-3 px-4">Order ID</th>
-                    <th class="py-3 px-4">Item</th>
-                    <th class="py-3 px-4">Pelanggan</th>
-                    <th class="py-3 px-4">Mulai</th>
-                    <th class="py-3 px-4">Selesai</th>
-                    <th class="py-3 px-4">Status</th>
-                    <th class="py-3 px-4 rounded-r-xl text-right">Tindakan</th>
+                <tr class="bg-black text-white text-[11px] font-bold">
+                    <th class="py-3 px-3 rounded-l-xl w-10 text-center">NO</th>
+                    <th class="py-3 px-3 w-24">Order ID</th>
+                    <th class="py-3 px-3">Item Barang</th>
+                    <th class="py-3 px-3">Pelanggan</th>
+                    <th class="py-3 px-3 w-32">Jadwal Sewa</th>
+                    <th class="py-3 px-3 w-28 text-center">Status</th>
+                    <th class="py-3 px-3 rounded-r-xl text-right">Tindakan</th>
                 </tr>
             </thead>
             <tbody id="tbodyRincianHariIni" class="text-xs text-gray-800">
                 <?php if (empty($rincian_hari_ini)): ?>
                     <tr>
-                        <td colspan="8" class="py-16 text-center">
+                        <td colspan="7" class="py-16 text-center">
                             <div class="flex flex-col items-center justify-center">
                                 <!-- Ikon Tray / Inbox Kosong -->
                                 <svg class="w-8 h-8 text-gray-400 mb-2.5" viewBox="0 0 24 24" fill="currentColor">
                                     <path fill-rule="evenodd" d="M5.478 5.559A1.5 1.5 0 016.912 4.5H9A.75.75 0 009 3H6.912a3 3 0 00-2.868 2.118l-2.411 7.838a3 3 0 00-.133.882V18a3 3 0 003 3h15a3 3 0 003-3v-4.162c0-.299-.045-.596-.133-.882l-2.412-7.838A3 3 0 0017.088 3H15a.75.75 0 000 1.5h2.088a1.5 1.5 0 011.434 1.059l2.213 7.191H17.89a3 3 0 00-2.684 1.658l-.256.513a1.5 1.5 0 01-1.342.829h-3.218a1.5 1.5 0 01-1.342-.83l-.256-.512a3 3 0 00-2.684-1.658H3.265l2.213-7.191z" clip-rule="evenodd"/>
                                 </svg>
-                                <p class="text-xs text-gray-400">Belum ada transaksi sewa untuk hari ini.</p>
+                                <p class="text-xs text-gray-400">
+                                    <?= $tab === 'kembali' ? 'Tidak ada unit yang perlu dikembalikan hari ini.' : 'Belum ada data untuk kategori ini hari ini.' ?>
+                                </p>
                             </div>
                         </td>
                     </tr>
@@ -146,6 +184,7 @@ require_once __DIR__ . '/../includes/header_admin.php';
                         $st        = (string) $r['status_transaksi'];
                         $level     = (string) ($r['level_reminder'] ?? '');
                         $mendekati = !empty($r['mendekati_batas']);
+                        $isKembali = !empty($r['is_wajib_kembali']);
 
                         $kelasBaris = match (true) {
                             $level === 'merah' => 'bg-rose-50/70',
@@ -161,43 +200,65 @@ require_once __DIR__ . '/../includes/header_admin.php';
                             'dibatalkan'          => 'badge-dibatalkan',
                             default               => 'badge-normal',
                         };
+
+                        $linkWaReminder = ($st === 'disewa' && !empty($r['no_telepon']))
+                            ? buat_link_wa_reminder_kembali($r)
+                            : '';
                     ?>
                         <tr class="<?= $kelasBaris ?> transition-colors">
-                            <td class="py-3.5 px-4 font-semibold text-gray-500">
+                            <td class="py-3 px-3 text-center font-semibold text-gray-500">
                                 <?= $offset + $idx + 1 ?>
                             </td>
-                            <td class="py-3.5 px-4 font-mono font-bold text-[#111111] whitespace-nowrap">
+                            <td class="py-3 px-3 font-mono font-bold text-[#111111] whitespace-nowrap">
                                 <?= e($kodeTrans) ?>
                             </td>
-                            <td class="py-3.5 px-4 max-w-xs truncate font-medium text-gray-900" title="<?= e($r['daftar_barang']) ?>">
+                            <td class="py-3 px-3 max-w-[200px] truncate font-medium text-gray-900" title="<?= e($r['daftar_barang']) ?>">
                                 <?= e($r['daftar_barang']) ?>
                             </td>
-                            <td class="py-3.5 px-4">
-                                <div class="font-semibold text-gray-900"><?= e($r['nama_penyewa']) ?></div>
+                            <td class="py-3 px-3 whitespace-nowrap">
+                                <div class="font-semibold text-gray-900 leading-tight"><?= e($r['nama_penyewa']) ?></div>
                                 <div class="text-[11px] text-gray-400"><?= e($r['no_telepon']) ?></div>
                             </td>
-                            <td class="py-3.5 px-4 whitespace-nowrap text-gray-700">
-                                <?= e(format_tanggal($r['waktu_mulai_sewa'])) ?>
+                            <td class="py-3 px-3 whitespace-nowrap text-gray-700">
+                                <div class="text-[11px]">Mulai: <span class="font-medium text-gray-900"><?= e(format_tanggal($r['waktu_mulai_sewa'])) ?></span></div>
+                                <div class="text-[11px]">Selesai: <span class="font-medium text-gray-900"><?= e(format_tanggal($r['waktu_rencana_kembali'])) ?></span></div>
+                                <?php if ($level === 'merah'): ?>
+                                    <span class="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[10px] font-bold bg-rose-100 text-rose-700">Terlambat!</span>
+                                <?php elseif ($mendekati): ?>
+                                    <span class="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[10px] font-bold bg-amber-100 text-amber-700">Segera Kembali</span>
+                                <?php endif; ?>
                             </td>
-                            <td class="py-3.5 px-4 whitespace-nowrap text-gray-700">
-                                <?= e(format_tanggal($r['waktu_rencana_kembali'])) ?>
-                            </td>
-                            <td class="py-3.5 px-4 whitespace-nowrap">
-                                <span class="badge <?= $kelasBadge ?>">
+                            <td class="py-3 px-3 text-center whitespace-nowrap">
+                                <span class="badge <?= $kelasBadge ?> text-[10px] py-0.5 px-2">
                                     <?= e(ucfirst(str_replace('_', ' ', $st))) ?>
                                 </span>
                             </td>
-                            <td class="py-3.5 px-4 text-right whitespace-nowrap">
-                                <?php if ($st === 'disewa'): ?>
-                                    <a href="<?= e(base_url('pengembalian/kembali.php?id=' . $idTrans)) ?>"
-                                       class="btn-utama text-xs py-1.5 px-3.5 mr-1">
-                                        Kembali
+                            <td class="py-3 px-3 text-right whitespace-nowrap">
+                                <div class="inline-flex items-center justify-end gap-1.5">
+                                    <?php if (!empty($linkWaReminder)): ?>
+                                        <a href="<?= e($linkWaReminder) ?>"
+                                           target="_blank"
+                                           rel="noopener noreferrer"
+                                           class="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold py-1 px-2.5 rounded-full transition-colors"
+                                           title="Kirim Pesan Pengingat Pengembalian via WhatsApp">
+                                            <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
+                                                <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766 0-3.18-2.587-5.771-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.007c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.394.86.174.086.275.072.376-.043.101-.116.433-.506.549-.68.116-.173.231-.145.39-.086s1.011.477 1.184.564.289.13.332.202c.043.073.043.419-.101.824z"/>
+                                                <path fill-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 1.93.547 3.731 1.494 5.263L2 22l4.871-1.45a9.98 9.98 0 005.129 1.467c5.523 0 10-4.484 10-10.017C22 6.484 17.523 2 12 2zm0 18.2c-1.637 0-3.155-.494-4.422-1.341l-.317-.213-2.89.859.773-2.825-.231-.334A8.17 8.17 0 013.8 12.017C3.8 7.486 7.478 3.8 12 3.8c4.521 0 8.2 3.686 8.2 8.217 0 4.53-3.679 8.183-8.2 8.183z" clip-rule="evenodd"/>
+                                            </svg>
+                                            <span>Ingatkan WA</span>
+                                        </a>
+                                    <?php endif; ?>
+                                    <?php if ($st === 'disewa'): ?>
+                                        <a href="<?= e(base_url('pengembalian/kembali.php?id=' . $idTrans . '&ref=dashboard')) ?>"
+                                           class="btn-utama text-[11px] py-1 px-3">
+                                            Kembali
+                                        </a>
+                                    <?php endif; ?>
+                                    <a href="<?= e(base_url('transaksi/detail.php?id=' . $idTrans . '&ref=dashboard')) ?>"
+                                       class="btn-sekunder text-[11px] py-1 px-3">
+                                        Detail
                                     </a>
-                                <?php endif; ?>
-                                <a href="<?= e(base_url('transaksi/detail.php?id=' . $idTrans)) ?>"
-                                   class="btn-sekunder text-xs py-1.5 px-3.5">
-                                    Detail
-                                </a>
+                                </div>
                             </td>
                         </tr>
                     <?php endforeach; ?>
@@ -206,36 +267,44 @@ require_once __DIR__ . '/../includes/header_admin.php';
         </table>
     </div>
 
-    <!-- Paginasi Bawah (Sesuai Wireframe) -->
-    <?php
-    $maksHalamanTampil = max(6, $total_halaman);
-    ?>
-    <div class="mt-6 pt-2 flex items-center justify-center gap-3 text-xs select-none">
-        <?php if ($halaman > 1): ?>
-            <a href="<?= e(base_url('dashboard/index.php?page=' . ($halaman - 1))) ?>"
-               class="text-gray-400 hover:text-[#111111] px-1.5 py-1 transition-colors">&lt;</a>
-        <?php else: ?>
-            <span class="text-gray-400 px-1.5 py-1">&lt;</span>
-        <?php endif; ?>
+    <!-- Paginasi Bawah (Hanya tampil jika data lebih dari 1 halaman / > 10 baris) -->
+    <?php if ($total_halaman > 1): ?>
+        <?php
+        $paramTab = ($tab !== 'semua') ? '&tab=' . urlencode($tab) : '';
+        $awal  = max(1, $halaman - 2);
+        $akhir = min($total_halaman, $halaman + 2);
+        ?>
+        <div class="flex flex-wrap items-center justify-between gap-3 mt-6 pt-4 border-t border-gray-100 text-xs">
+            <div class="text-gray-500">
+                Halaman <strong><?= e((string) $halaman) ?></strong> dari <strong><?= e((string) $total_halaman) ?></strong>
+                (Total <?= e((string) $total_baris) ?> data)
+            </div>
 
-        <?php for ($p = 1; $p <= $maksHalamanTampil; $p++): ?>
-            <?php if ($p <= $total_halaman): ?>
-                <a href="<?= e(base_url('dashboard/index.php?page=' . $p)) ?>"
-                   class="px-1.5 py-1 transition-colors <?= $p === $halaman ? 'font-bold text-[#111111]' : 'text-gray-400 hover:text-gray-700' ?>">
-                    <?= $p ?>
-                </a>
-            <?php else: ?>
-                <span class="px-1.5 py-1 text-gray-400"><?= $p ?></span>
-            <?php endif; ?>
-        <?php endfor; ?>
+            <div class="flex flex-wrap items-center gap-1">
+                <?php if ($halaman > 1): ?>
+                    <a href="<?= e(base_url('dashboard/index.php?page=' . ($halaman - 1) . $paramTab)) ?>"
+                       class="px-3 py-1.5 rounded-full border border-gray-300 text-gray-700 hover:bg-[#111111] hover:text-white hover:border-[#111111] transition-colors">
+                        &larr; Sebelumnya
+                    </a>
+                <?php endif; ?>
 
-        <?php if ($halaman < $total_halaman): ?>
-            <a href="<?= e(base_url('dashboard/index.php?page=' . ($halaman + 1))) ?>"
-               class="text-gray-400 hover:text-[#111111] px-1.5 py-1 transition-colors">&gt;</a>
-        <?php else: ?>
-            <span class="text-gray-400 px-1.5 py-1">&gt;</span>
-        <?php endif; ?>
-    </div>
+                <?php for ($p = $awal; $p <= $akhir; $p++): ?>
+                    <a href="<?= e(base_url('dashboard/index.php?page=' . $p . $paramTab)) ?>"
+                       class="w-8 h-8 rounded-full flex items-center justify-center font-semibold transition-colors
+                              <?= $p === $halaman ? 'bg-[#111111] text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200' ?>">
+                        <?= e((string) $p) ?>
+                    </a>
+                <?php endfor; ?>
+
+                <?php if ($halaman < $total_halaman): ?>
+                    <a href="<?= e(base_url('dashboard/index.php?page=' . ($halaman + 1) . $paramTab)) ?>"
+                       class="px-3 py-1.5 rounded-full border border-gray-300 text-gray-700 hover:bg-[#111111] hover:text-white hover:border-[#111111] transition-colors">
+                        Berikutnya &rarr;
+                    </a>
+                <?php endif; ?>
+            </div>
+        </div>
+    <?php endif; ?>
 
 </section>
 
@@ -244,6 +313,7 @@ require_once __DIR__ . '/../includes/header_admin.php';
      ═══════════════════════════════════════════════════════════════════════ -->
 <script>
     window.URL_DATA_DASHBOARD = <?= json_encode(base_url('dashboard/data_dashboard.php')) ?>;
+    window.TAB_AKTIF_DASHBOARD = <?= json_encode($tab) ?>;
 </script>
 <script src="<?= e(base_url('assets/js/dashboard.js')) ?>" defer></script>
 
