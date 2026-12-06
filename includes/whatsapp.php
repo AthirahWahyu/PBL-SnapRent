@@ -177,6 +177,49 @@ if (!function_exists('susun_pesan_reminder_kembali_whatsapp')) {
     }
 }
 
+if (!function_exists('boleh_kirim_reminder_wa')) {
+    /**
+     * Memeriksa apakah tombol/tautan pengingat pengembalian WA boleh ditampilkan.
+     * Hanya aktif untuk transaksi berstatus 'disewa' (barang belum kembali),
+     * memiliki nomor telepon, dan sudah memasuki H-6 jam sebelum batas kembali (atau terlambat).
+     *
+     * @param array<string, mixed> $transaksi
+     */
+    function boleh_kirim_reminder_wa(array $transaksi, int $jamSebelum = 6): bool
+    {
+        if (empty($transaksi['no_telepon'])) {
+            return false;
+        }
+
+        if (($transaksi['status_transaksi'] ?? '') !== 'disewa') {
+            return false;
+        }
+
+        if (!empty($transaksi['waktu_aktual_kembali'])) {
+            return false;
+        }
+
+        if (array_key_exists('perlu_reminder_wa', $transaksi)) {
+            return (bool) $transaksi['perlu_reminder_wa'];
+        }
+
+        if (empty($transaksi['waktu_rencana_kembali'])) {
+            return false;
+        }
+
+        try {
+            $tz        = new DateTimeZone('Asia/Jakarta');
+            $sekarang  = new DateTimeImmutable('now', $tz);
+            $batas     = new DateTimeImmutable((string) $transaksi['waktu_rencana_kembali'], $tz);
+            $mulaiBoleh = $batas->modify('-' . max(0, $jamSebelum) . ' hours');
+
+            return $sekarang >= $mulaiBoleh;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+}
+
 if (!function_exists('buat_link_wa_reminder_kembali')) {
     /**
      * Menghasilkan URL wa.me untuk pengingat pengembalian barang.

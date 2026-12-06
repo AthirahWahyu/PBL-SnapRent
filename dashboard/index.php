@@ -201,7 +201,7 @@ require_once __DIR__ . '/../includes/header_admin.php';
                             default               => 'badge-normal',
                         };
 
-                        $linkWaReminder = ($st === 'disewa' && !empty($r['no_telepon']))
+                        $linkWaReminder = boleh_kirim_reminder_wa($r)
                             ? buat_link_wa_reminder_kembali($r)
                             : '';
                     ?>
@@ -248,7 +248,7 @@ require_once __DIR__ . '/../includes/header_admin.php';
                                             <span>Ingatkan WA</span>
                                         </a>
                                     <?php endif; ?>
-                                    <?php if ($st === 'disewa'): ?>
+                                    <?php if (db_boleh_tombol_kembali($r)): ?>
                                         <a href="<?= e(base_url('pengembalian/kembali.php?id=' . $idTrans . '&ref=dashboard')) ?>"
                                            class="btn-utama text-[11px] py-1 px-3">
                                             Kembali

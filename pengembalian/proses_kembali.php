@@ -13,29 +13,35 @@ if (!is_post()) {
 
 csrf_verifikasi();
 
-$aksi              = trim((string) ($_POST['aksi'] ?? ''));
-$id_transaksi      = ambil_int('id_transaksi', 'post');
-$id_barang         = ambil_int('id_barang', 'post');
-$waktu_kembali_raw = trim((string) ($_POST['waktu_kembali'] ?? ''));
+$aksi               = trim((string) ($_POST['aksi'] ?? ''));
+$id_transaksi       = ambil_int('id_transaksi', 'post');
+$id_barang          = ambil_int('id_barang', 'post');
+$waktu_kembali_raw  = trim((string) ($_POST['waktu_kembali'] ?? ''));
 $kembalikan_jaminan = !empty($_POST['kembalikan_jaminan']);
+$bayar_denda        = !empty($_POST['bayar_denda']);
 
-if ($id_transaksi === null || $waktu_kembali_raw === '') {
+if ($id_transaksi === null || ($aksi !== 'lunasi_dan_selesaikan' && $waktu_kembali_raw === '')) {
     flash_set('error', 'Data pengembalian tidak lengkap.');
     redirect('pengembalian/kembali.php');
 }
 
-try {
-    $tz = new DateTimeZone('Asia/Jakarta');
-    $dtKembali = new DateTime(str_replace('T', ' ', $waktu_kembali_raw), $tz);
-    $waktuKembaliSql = $dtKembali->format('Y-m-d H:i:s');
-} catch (Throwable) {
-    flash_set('error', 'Format waktu pengembalian tidak valid.');
-    redirect('pengembalian/kembali.php?id=' . $id_transaksi);
+$waktuKembaliSql = null;
+$dtKembali       = null;
+$tz              = new DateTimeZone('Asia/Jakarta');
+
+if ($waktu_kembali_raw !== '') {
+    try {
+        $dtKembali       = new DateTime(str_replace('T', ' ', $waktu_kembali_raw), $tz);
+        $waktuKembaliSql = $dtKembali->format('Y-m-d H:i:s');
+    } catch (Throwable) {
+        flash_set('error', 'Format waktu pengembalian tidak valid.');
+        redirect('pengembalian/kembali.php?id=' . $id_transaksi);
+    }
 }
 
 try {
     // Pastikan transaksi valid & berstatus disewa
-    $stmtCek = $pdo->prepare('SELECT waktu_mulai_sewa, status_transaksi FROM transaksi WHERE id_transaksi = :id');
+    $stmtCek = $pdo->prepare('SELECT waktu_mulai_sewa, waktu_aktual_kembali, status_transaksi, status_pembayaran FROM transaksi WHERE id_transaksi = :id');
     $stmtCek->execute([':id' => $id_transaksi]);
     $trxAwal = $stmtCek->fetch(PDO::FETCH_ASSOC);
 
@@ -49,10 +55,12 @@ try {
         redirect('pengembalian/kembali.php');
     }
 
-    $dtMulai = new DateTime($trxAwal['waktu_mulai_sewa'], $tz);
-    if ($dtKembali < $dtMulai) {
-        flash_set('error', 'Waktu aktual kembali tidak boleh lebih awal dari waktu mulai sewa (' . format_tanggal($trxAwal['waktu_mulai_sewa']) . ').');
-        redirect('pengembalian/kembali.php?id=' . $id_transaksi);
+    if ($dtKembali !== null) {
+        $dtMulai = new DateTime($trxAwal['waktu_mulai_sewa'], $tz);
+        if ($dtKembali < $dtMulai) {
+            flash_set('error', 'Waktu aktual kembali tidak boleh lebih awal dari waktu mulai sewa (' . format_tanggal($trxAwal['waktu_mulai_sewa']) . ').');
+            redirect('pengembalian/kembali.php?id=' . $id_transaksi);
+        }
     }
 
     // ── Mode 1: Pengembalian Bertahap Per Barang (sp_kembalikan_item) ───────────
@@ -72,29 +80,48 @@ try {
         redirect('pengembalian/kembali.php?id=' . $id_transaksi);
     }
 
-    // ── Mode 2: Selesaikan Seluruh Pengembalian ─────────────────────────────────
+    // ── Mode 2: Selesaikan Pengembalian (+ Pelunasan Denda & Jaminan) ───────────
     $pdo->beginTransaction();
 
-    // 1. Panggil stored procedure sp_proses_pengembalian di PostgreSQL
-    $stmtSp = $pdo->prepare('CALL sp_proses_pengembalian(:id, :waktu)');
-    $stmtSp->execute([
-        ':id'    => $id_transaksi,
-        ':waktu' => $waktuKembaliSql,
-    ]);
+    if ($aksi !== 'lunasi_dan_selesaikan') {
+        // Cek apakah masih ada barang belum kembali atau waktu_aktual_kembali belum tercatat
+        $stmtCekBelum = $pdo->prepare("SELECT COUNT(*) FROM detail_transaksi WHERE id_transaksi = :id AND status_item <> 'kembali'");
+        $stmtCekBelum->execute([':id' => $id_transaksi]);
+        $jumlahBelum = (int) $stmtCekBelum->fetchColumn();
 
-    // Tandai seluruh detail_transaksi menjadi kembali
-    $stmtUpdDetail = $pdo->prepare("
-        UPDATE detail_transaksi
-           SET status_item = 'kembali',
-               waktu_aktual_kembali = COALESCE(waktu_aktual_kembali, :waktu)
-         WHERE id_transaksi = :id
-    ");
-    $stmtUpdDetail->execute([
-        ':id'    => $id_transaksi,
-        ':waktu' => $waktuKembaliSql,
-    ]);
+        if ($jumlahBelum > 0 || empty($trxAwal['waktu_aktual_kembali'])) {
+            // 1. Panggil stored procedure sp_proses_pengembalian di PostgreSQL
+            $stmtSp = $pdo->prepare('CALL sp_proses_pengembalian(:id, :waktu)');
+            $stmtSp->execute([
+                ':id'    => $id_transaksi,
+                ':waktu' => $waktuKembaliSql,
+            ]);
 
-    // 2. Bila checkbox dicentang, kembalikan seluruh jaminan transaksi melalui stored procedure (jika masih ada yang ditahan)
+            // Tandai seluruh detail_transaksi menjadi kembali
+            $stmtUpdDetail = $pdo->prepare("
+                UPDATE detail_transaksi
+                   SET status_item = 'kembali',
+                       waktu_aktual_kembali = COALESCE(waktu_aktual_kembali, :waktu)
+                 WHERE id_transaksi = :id
+            ");
+            $stmtUpdDetail->execute([
+                ':id'    => $id_transaksi,
+                ':waktu' => $waktuKembaliSql,
+            ]);
+        }
+    }
+
+    // 2. Jika ada konfirmasi bayar denda / sisa tagihan & status belum lunas, catat pelunasan di halaman pengembalian
+    if ($bayar_denda) {
+        $stmtCekBayar = $pdo->prepare('SELECT status_pembayaran FROM transaksi WHERE id_transaksi = :id');
+        $stmtCekBayar->execute([':id' => $id_transaksi]);
+        if ($stmtCekBayar->fetchColumn() !== 'lunas') {
+            $stmtBayar = $pdo->prepare('CALL sp_catat_pembayaran(:id)');
+            $stmtBayar->execute([':id' => $id_transaksi]);
+        }
+    }
+
+    // 3. Bila checkbox dicentang, kembalikan seluruh jaminan transaksi melalui stored procedure (jika masih ada yang ditahan)
     if ($kembalikan_jaminan) {
         $stmtCekJamDitahan = $pdo->prepare("SELECT 1 FROM jaminan WHERE id_transaksi = :id AND status_jaminan = 'ditahan' LIMIT 1");
         $stmtCekJamDitahan->execute([':id' => $id_transaksi]);
@@ -104,9 +131,10 @@ try {
         }
     }
 
-    // 3. Jika pembayaran sudah lunas dan tidak ada jaminan yang masih ditahan, selesaikan transaksi
+    // 4. Jika waktu kembali tercatat, pembayaran lunas, dan tidak ada jaminan ditahan -> selesaikan transaksi
     $stmtCekSelesai = $pdo->prepare(<<<'SQL'
         SELECT t.status_pembayaran,
+               t.waktu_aktual_kembali,
                EXISTS (
                    SELECT 1 FROM jaminan j
                     WHERE j.id_transaksi = t.id_transaksi
@@ -118,19 +146,27 @@ try {
     $stmtCekSelesai->execute([':id' => $id_transaksi]);
     $cekSelesai = $stmtCekSelesai->fetch(PDO::FETCH_ASSOC);
 
-    if ($cekSelesai && $cekSelesai['status_pembayaran'] === 'lunas' && !$cekSelesai['masih_ditahan']) {
+    if (
+        $cekSelesai
+        && !empty($cekSelesai['waktu_aktual_kembali'])
+        && $cekSelesai['status_pembayaran'] === 'lunas'
+        && !$cekSelesai['masih_ditahan']
+    ) {
         $stmtSelesai = $pdo->prepare('CALL sp_selesaikan_transaksi(:id)');
         $stmtSelesai->execute([':id' => $id_transaksi]);
     }
 
     $pdo->commit();
 
-    // 3. Baca rincian denda final langsung dari database (bukan dari form)
+    // 5. Baca status & rincian denda final langsung dari database
     $stmtFinal = $pdo->prepare(<<<'SQL'
         SELECT t.id_transaksi,
+               t.status_transaksi,
+               t.status_pembayaran,
                t.waktu_aktual_kembali,
                t.nominal_denda,
                t.total_tagihan,
+               t.jumlah_dibayar,
                d.jenis_denda,
                d.keterangan AS keterangan_denda
           FROM transaksi t
@@ -140,16 +176,34 @@ try {
     $stmtFinal->execute([':id' => $id_transaksi]);
     $final = $stmtFinal->fetch(PDO::FETCH_ASSOC);
 
-    $ketDenda = $final['keterangan_denda'] ?? 'Tepat waktu (tanpa denda)';
-    $pesanSukses = sprintf(
-        'Pengembalian #SR-%s berhasil diproses. Denda Final: %s (%s) | Total Tagihan Akhir: %s.',
-        str_pad((string) $id_transaksi, 4, '0', STR_PAD_LEFT),
-        format_rupiah($final['nominal_denda'] ?? 0),
-        $ketDenda,
-        format_rupiah($final['total_tagihan'] ?? 0)
-    );
+    $kodeSr      = '#SR-' . str_pad((string) $id_transaksi, 4, '0', STR_PAD_LEFT);
+    $ketDenda    = $final['keterangan_denda'] ?? 'Tepat waktu (tanpa denda)';
+    $sisaTagihan = max(0.0, (float) ($final['total_tagihan'] ?? 0) - (float) ($final['jumlah_dibayar'] ?? 0));
 
-    flash_set('sukses', $pesanSukses);
+    if (($final['status_transaksi'] ?? '') === 'selesai') {
+        $pesanSukses = sprintf(
+            'Pengembalian %s berhasil diproses dan transaksi dinyatakan SELESAI. Denda Final: %s (%s) | Total Tagihan Akhir: %s.',
+            $kodeSr,
+            format_rupiah($final['nominal_denda'] ?? 0),
+            $ketDenda,
+            format_rupiah($final['total_tagihan'] ?? 0)
+        );
+        flash_set('sukses', $pesanSukses);
+    } elseif ($sisaTagihan > 0) {
+        $pesanInfo = sprintf(
+            'Pengembalian barang %s dicatat. Menunggu pelunasan denda sebesar %s untuk menyelesaikan transaksi.',
+            $kodeSr,
+            format_rupiah($sisaTagihan)
+        );
+        flash_set('info', $pesanInfo);
+    } else {
+        $pesanInfo = sprintf(
+            'Pengembalian barang %s dicatat. Kembalikan kartu jaminan yang masih ditahan untuk menyelesaikan transaksi.',
+            $kodeSr
+        );
+        flash_set('info', $pesanInfo);
+    }
+
     redirect('pengembalian/kembali.php?id=' . $id_transaksi . '&hasil=1');
 
 } catch (Throwable $e) {

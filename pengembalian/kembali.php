@@ -29,6 +29,11 @@ if (isset($_GET['ajax_preview'])) {
 
         $hasil = hitung_denda_preview($pdo, $idAjax, $dt);
 
+        $stmtBayar = $pdo->prepare('SELECT COALESCE(jumlah_dibayar, 0) FROM transaksi WHERE id_transaksi = :id');
+        $stmtBayar->execute([':id' => $idAjax]);
+        $jumlahDibayarAjax = (float) $stmtBayar->fetchColumn();
+        $sisaTagihanAjax   = max(0.0, (float) $hasil['total_akhir'] - $jumlahDibayarAjax);
+
         $telatJam = (float) $hasil['telat_jam'];
         if ($telatJam <= 0) {
             $telatLabel = '0 jam (Tepat waktu)';
@@ -38,7 +43,7 @@ if (isset($_GET['ajax_preview'])) {
 
         $jenisLabel = match ($hasil['jenis_denda']) {
             'nominal_tetap' => 'Nominal Tetap',
-            'sewa_harian'   => 'Sewa Harian (1 Hari Penuh)',
+            'sewa_harian'   => 'Denda + Sewa Harian (1 Hari Penuh)',
             default         => 'Tanpa Denda',
         };
 
@@ -57,6 +62,10 @@ if (isset($_GET['ajax_preview'])) {
                 'subtotal_sewa_fmt'  => format_rupiah($hasil['subtotal_sewa']),
                 'total_akhir'        => $hasil['total_akhir'],
                 'total_akhir_fmt'    => format_rupiah($hasil['total_akhir']),
+                'jumlah_dibayar'     => $jumlahDibayarAjax,
+                'jumlah_dibayar_fmt' => format_rupiah($jumlahDibayarAjax),
+                'sisa_tagihan'       => $sisaTagihanAjax,
+                'sisa_tagihan_fmt'   => format_rupiah($sisaTagihanAjax),
             ],
         ]);
     } catch ( Throwable $e ) {
@@ -143,6 +152,7 @@ if ($id_transaksi !== null) {
             $jumlahBelumKembali++;
         }
     }
+    $sudahDicatatKembaliSemua = ($jumlahBelumKembali === 0 && !empty($trx['waktu_aktual_kembali']));
 
     // Ambil daftar jaminan sebagai pengingat
     $stmtJam = $pdo->prepare(<<<'SQL'
@@ -176,7 +186,10 @@ if ($id_transaksi === null) {
                r.mendekati_batas,
                r.jam_terlambat,
                t.waktu_mulai_sewa,
+               t.waktu_aktual_kembali,
+               t.status_pembayaran,
                t.total_tagihan,
+               t.jumlah_dibayar,
                STRING_AGG(b.nama_barang, ', ' ORDER BY b.nama_barang) AS daftar_barang
           FROM v_dasbor_admin r
           JOIN transaksi t ON t.id_transaksi = r.id_transaksi
@@ -185,7 +198,7 @@ if ($id_transaksi === null) {
          WHERE r.status_transaksi = 'disewa'
          GROUP BY r.id_transaksi, r.nama_penyewa, r.no_telepon,
                   r.waktu_rencana_kembali, r.level_baris, r.mendekati_batas, r.jam_terlambat,
-                  t.waktu_mulai_sewa, t.total_tagihan
+                  t.waktu_mulai_sewa, t.waktu_aktual_kembali, t.status_pembayaran, t.total_tagihan, t.jumlah_dibayar
          ORDER BY r.waktu_rencana_kembali ASC
     SQL);
     $daftar_disewa = $stmtDisewa->fetchAll(PDO::FETCH_ASSOC);
@@ -319,7 +332,11 @@ require_once __DIR__ . '/../includes/header_admin.php';
                                 </td>
                                 <td class="whitespace-nowrap font-medium"><?= e(format_tanggal($baris['waktu_rencana_kembali'])) ?></td>
                                 <td class="whitespace-nowrap">
-                                    <?php if ($lvl === 'merah'): ?>
+                                    <?php if (!empty($baris['waktu_aktual_kembali']) && ($baris['status_pembayaran'] ?? '') !== 'lunas'): ?>
+                                        <span class="badge badge-merah">
+                                            Menunggu Pelunasan Denda
+                                        </span>
+                                    <?php elseif ($lvl === 'merah'): ?>
                                         <span class="badge badge-merah">
                                             Terlambat <?= e(number_format((float) $baris['jam_terlambat'], 1, ',', '.')) ?> jam
                                         </span>
@@ -343,41 +360,80 @@ require_once __DIR__ . '/../includes/header_admin.php';
         <?php endif; ?>
     </div>
 
-<?php elseif ($mode_hasil && !empty($trx['waktu_aktual_kembali'])): ?>
+<?php elseif (($mode_hasil || $sudahDicatatKembaliSemua) && !empty($trx['waktu_aktual_kembali'])): ?>
     <!-- ══════════════════════════════════════════════════════════════════════
-         MODE RINCIAN DENDA FINAL (DIBACA LANGSUNG DARI DATABASE SETELAH SUKSES)
+         MODE RINCIAN DENDA FINAL & PENYELESAIAN (DIBACA LANGSUNG DARI DATABASE)
          ═══════════════════════════════════════════════════════════════════ -->
     <?php
     $subtotalSewaDb = 0.0;
     foreach ($items as $it) {
         $subtotalSewaDb += (float) $it['subtotal'];
     }
-    $nominalDendaDb = (float) $trx['nominal_denda'];
-    $totalAkhirDb   = (float) $trx['total_tagihan'];
-    $telatAktual    = (float) $trx['telat_jam_aktual'];
+    $nominalDendaDb    = (float) $trx['nominal_denda'];
+    $totalAkhirDb      = (float) $trx['total_tagihan'];
+    $jumlahDibayarDb   = (float) $trx['jumlah_dibayar'];
+    $sisaTagihanDb     = max(0.0, $totalAkhirDb - $jumlahDibayarDb);
+    $telatAktual       = (float) $trx['telat_jam_aktual'];
+    $transaksiSelesai  = ($trx['status_transaksi'] === 'selesai');
+    $adaJaminanDitahan = false;
+    foreach ($jaminan as $jamItem) {
+        if (($jamItem['status_jaminan'] ?? '') === 'ditahan') {
+            $adaJaminanDitahan = true;
+            break;
+        }
+    }
     ?>
-    <div class="card-admin p-6 md:p-8 mb-6 border-2 border-emerald-500/30 bg-white">
+    <div class="card-admin p-6 md:p-8 mb-6 border-2 <?= $transaksiSelesai ? 'border-emerald-500/30' : 'border-amber-400/60' ?> bg-white">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-gray-100">
             <div class="flex items-start gap-4">
-                <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center flex-shrink-0 font-bold text-xl">
-                    ✓
-                </div>
-                <div>
-                    <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 mb-1">
-                        TRANSAKSI SELESAI • DATA FINAL DARI DATABASE
-                    </span>
-                    <h2 class="text-lg font-bold text-[#111111]">
-                        Pengembalian #SR-<?= e(str_pad((string) $trx['id_transaksi'], 4, '0', STR_PAD_LEFT)) ?> Berhasil Dicatat
-                    </h2>
-                    <p class="text-xs text-gray-500 mt-0.5">
-                        Seluruh perhitungan denda dan total tagihan akhir di bawah ini dibaca langsung dari hasil eksekusi <code>sp_proses_pengembalian</code> di database.
-                    </p>
-                </div>
+                <?php if ($transaksiSelesai): ?>
+                    <div class="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center flex-shrink-0 font-bold text-xl">
+                        ✓
+                    </div>
+                    <div>
+                        <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 mb-1">
+                            TRANSAKSI SELESAI • DATA FINAL DARI DATABASE
+                        </span>
+                        <h2 class="text-lg font-bold text-[#111111]">
+                            Pengembalian #SR-<?= e(str_pad((string) $trx['id_transaksi'], 4, '0', STR_PAD_LEFT)) ?> Berhasil Dicatat
+                        </h2>
+                        <p class="text-xs text-gray-500 mt-0.5">
+                            Seluruh barang telah kembali, denda/tagihan lunas, dan kartu jaminan sudah dikembalikan kepada penyewa.
+                        </p>
+                    </div>
+                <?php else: ?>
+                    <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center flex-shrink-0 font-bold text-xl">
+                        !
+                    </div>
+                    <div>
+                        <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 mb-1">
+                            BARANG SUDAH KEMBALI • MENUNGGU PENYELESAIAN
+                        </span>
+                        <h2 class="text-lg font-bold text-[#111111]">
+                            Pengembalian #SR-<?= e(str_pad((string) $trx['id_transaksi'], 4, '0', STR_PAD_LEFT)) ?> Belum Selesai
+                        </h2>
+                        <p class="text-xs text-gray-600 mt-0.5">
+                            <?php if ($sisaTagihanDb > 0 && $adaJaminanDitahan): ?>
+                                Selesaikan pembayaran denda sebesar <strong><?= e(format_rupiah($sisaTagihanDb)) ?></strong> dan pengembalian kartu jaminan di bawah ini.
+                            <?php elseif ($sisaTagihanDb > 0): ?>
+                                Verifikasi pelunasan denda sebesar <strong><?= e(format_rupiah($sisaTagihanDb)) ?></strong> di bawah ini agar transaksi selesai.
+                            <?php else: ?>
+                                Konfirmasi pengembalian kartu jaminan di bawah ini agar transaksi selesai.
+                            <?php endif; ?>
+                        </p>
+                    </div>
+                <?php endif; ?>
             </div>
             <div class="flex items-center gap-2">
-                <a href="<?= e(base_url('pengembalian/riwayat.php')) ?>" class="btn-utama text-xs">
-                    Ke Riwayat Selesai
-                </a>
+                <?php if ($transaksiSelesai): ?>
+                    <a href="<?= e(base_url('pengembalian/riwayat.php')) ?>" class="btn-utama text-xs">
+                        Ke Riwayat Selesai
+                    </a>
+                <?php else: ?>
+                    <a href="<?= e(base_url('pengembalian/kembali.php')) ?>" class="btn-sekunder text-xs">
+                        Daftar Sedang Disewa
+                    </a>
+                <?php endif; ?>
                 <a href="<?= e(base_url('transaksi/detail.php?id=' . (int) $trx['id_transaksi'])) ?>" class="btn-sekunder text-xs">
                     Lihat Detail Transaksi
                 </a>
@@ -417,8 +473,72 @@ require_once __DIR__ . '/../includes/header_admin.php';
                 <div class="text-[11px] text-gray-300 mt-0.5">
                     Sewa <?= e(format_rupiah($subtotalSewaDb)) ?> + Denda <?= e(format_rupiah($nominalDendaDb)) ?>
                 </div>
+                <?php if ($sisaTagihanDb > 0): ?>
+                    <div class="text-[11px] text-rose-300 font-semibold mt-1">
+                        Belum dibayar: <?= e(format_rupiah($sisaTagihanDb)) ?>
+                    </div>
+                <?php endif; ?>
             </div>
         </div>
+
+        <?php if (!$transaksiSelesai): ?>
+            <!-- Form Verifikasi Pembayaran Denda & Jaminan Langsung di Halaman Pengembalian -->
+            <form action="<?= e(base_url('pengembalian/proses_kembali.php')) ?>" method="POST" class="p-5 rounded-2xl bg-amber-50/70 border border-amber-200 mb-6 space-y-3.5">
+                <?= csrf_field() ?>
+                <input type="hidden" name="aksi" value="lunasi_dan_selesaikan">
+                <input type="hidden" name="id_transaksi" value="<?= (int) $trx['id_transaksi'] ?>">
+
+                <div>
+                    <h3 class="text-sm font-bold text-[#111111]">Selesaikan Pembayaran Denda &amp; Jaminan</h3>
+                    <p class="text-xs text-gray-600 mt-0.5">
+                        Verifikasi langsung di sini tanpa perlu berpindah ke halaman Transaksi.
+                    </p>
+                </div>
+
+                <?php if ($sisaTagihanDb > 0): ?>
+                    <label class="flex items-start gap-3 p-3.5 rounded-xl border border-rose-200 bg-white hover:bg-rose-50/40 transition-colors cursor-pointer select-none">
+                        <input type="checkbox"
+                               name="bayar_denda"
+                               value="1"
+                               checked
+                               class="mt-0.5 w-4 h-4 rounded border-gray-300 text-[#111111] focus:ring-[#111111]">
+                        <span class="text-xs">
+                            <strong class="block text-rose-700 font-bold">
+                                Denda sebesar <?= e(format_rupiah($sisaTagihanDb)) ?> sudah dibayar lunas oleh penyewa
+                            </strong>
+                            <span class="text-gray-600">
+                                Total telah dibayar sebelumnya <?= e(format_rupiah($jumlahDibayarDb)) ?> dari total akhir <?= e(format_rupiah($totalAkhirDb)) ?>.
+                            </span>
+                        </span>
+                    </label>
+                <?php endif; ?>
+
+                <?php if ($adaJaminanDitahan): ?>
+                    <label class="flex items-start gap-3 p-3.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 transition-colors cursor-pointer select-none">
+                        <input type="checkbox"
+                               name="kembalikan_jaminan"
+                               value="1"
+                               checked
+                               class="mt-0.5 w-4 h-4 rounded border-gray-300 text-[#111111] focus:ring-[#111111]">
+                        <span class="text-xs">
+                            <strong class="block text-[#111111] font-semibold">Kartu identitas jaminan sudah dikembalikan ke penyewa</strong>
+                            <span class="text-gray-500">Ubah status seluruh kartu jaminan yang masih ditahan menjadi dikembalikan.</span>
+                        </span>
+                    </label>
+                <?php endif; ?>
+
+                <div class="flex justify-end pt-1">
+                    <button type="submit"
+                            onclick="return confirm('Konfirmasi pelunasan denda/pengembalian jaminan dan selesaikan transaksi ini?');"
+                            class="btn-utama py-2.5 px-5 text-xs font-bold inline-flex items-center gap-2 cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        </svg>
+                        <span><?= $sisaTagihanDb > 0 ? 'Konfirmasi Lunas Denda &amp; Selesaikan Transaksi' : 'Kembalikan Jaminan &amp; Selesaikan Transaksi' ?></span>
+                    </button>
+                </div>
+            </form>
+        <?php endif; ?>
 
         <!-- Status Jaminan Setelah Pengembalian -->
         <div class="pt-4 border-t border-gray-100">
@@ -598,7 +718,7 @@ require_once __DIR__ . '/../includes/header_admin.php';
 
         <!-- Kolom Kanan (5 kolom): Form Waktu Kembali & Pratinjau Denda Langsung -->
         <div class="lg:col-span-5">
-            <form action="<?= e(base_url('pengembalian/proses_kembali.php')) ?>" method="POST" class="card-admin p-6 sticky top-6">
+            <form id="form-pengembalian-utama" action="<?= e(base_url('pengembalian/proses_kembali.php')) ?>" method="POST" class="card-admin p-6 sticky top-6">
                 <?= csrf_field() ?>
                 <input type="hidden" name="id_transaksi" value="<?= (int) $trx['id_transaksi'] ?>">
 
@@ -637,7 +757,7 @@ require_once __DIR__ . '/../includes/header_admin.php';
                     : rtrim(rtrim(number_format($telatAwal, 2, ',', '.'), '0'), ',') . ' jam';
                 $jenisAwalLabel = match ($preview['jenis_denda'] ?? null) {
                     'nominal_tetap' => 'Nominal Tetap',
-                    'sewa_harian'   => 'Sewa Harian (1 Hari Penuh)',
+                    'sewa_harian'   => 'Denda + Sewa Harian (1 Hari Penuh)',
                     default         => 'Tanpa Denda',
                 };
                 ?>
@@ -693,28 +813,64 @@ require_once __DIR__ . '/../includes/header_admin.php';
                                 <?= e(format_rupiah($preview['total_akhir'] ?? $trx['total_tagihan'])) ?>
                             </span>
                         </div>
+
+                        <?php
+                        $jumlahDibayarAwal = (float) ($trx['jumlah_dibayar'] ?? 0);
+                        $sisaTagihanAwal   = max(0.0, (float) ($preview['total_akhir'] ?? $trx['total_tagihan']) - $jumlahDibayarAwal);
+                        ?>
+                        <div class="flex items-center justify-between text-xs pt-1">
+                            <span class="text-gray-500">Sudah Dibayar Sebelumnya</span>
+                            <span id="prev-sudah-dibayar" class="font-semibold text-emerald-700">
+                                <?= e(format_rupiah($jumlahDibayarAwal)) ?>
+                            </span>
+                        </div>
+
+                        <div class="flex items-center justify-between text-xs">
+                            <span class="font-semibold text-gray-700">Sisa Tagihan / Denda</span>
+                            <span id="prev-sisa-tagihan"
+                                  class="font-bold text-sm <?= $sisaTagihanAwal > 0 ? 'text-rose-600' : 'text-emerald-700' ?>">
+                                <?= e(format_rupiah($sisaTagihanAwal)) ?>
+                            </span>
+                        </div>
                     </div>
                 </div>
 
+                <!-- Verifikasi Pembayaran Denda Langsung di Halaman Pengembalian -->
+                <div id="kotak-bayar-denda" class="<?= $sisaTagihanAwal > 0 ? '' : 'hidden' ?> mb-4">
+                    <label class="flex items-start gap-3 p-3.5 rounded-xl border-2 border-rose-200 bg-rose-50/60 hover:bg-rose-50 transition-colors cursor-pointer select-none">
+                        <input type="checkbox"
+                               id="checkbox-bayar-denda"
+                               name="bayar_denda"
+                               value="1"
+                               class="mt-0.5 w-4 h-4 rounded border-rose-300 text-[#111111] focus:ring-[#111111]">
+                        <span class="text-xs">
+                            <strong class="block text-rose-800 font-bold">
+                                Denda sebesar <span id="label-nominal-bayar-denda"><?= e(format_rupiah($sisaTagihanAwal)) ?></span> sudah dibayar lunas
+                            </strong>
+                            <span class="text-rose-700/90">
+                                Centang jika penyewa sudah membayar denda di toko agar transaksi langsung berstatus Selesai.
+                            </span>
+                        </span>
+                    </label>
+                </div>
+
                 <!-- Checkbox Pengembalian Jaminan -->
-                <label class="flex items-start gap-3 p-3.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 transition-colors cursor-pointer mb-5 select-none <?= $jumlahBelumKembali > 0 ? 'opacity-60 cursor-not-allowed' : '' ?>">
+                <label class="flex items-start gap-3 p-3.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 transition-colors cursor-pointer mb-5 select-none">
                     <input type="checkbox"
+                           id="checkbox-kembalikan-jaminan"
                            name="kembalikan_jaminan"
                            value="1"
-                           <?= $jumlahBelumKembali === 0 ? 'checked' : 'disabled' ?>
+                           checked
                            class="mt-0.5 w-4 h-4 rounded border-gray-300 text-[#111111] focus:ring-[#111111]">
                     <span class="text-xs">
                         <strong class="block text-[#111111] font-semibold">Kartu identitas sudah dikembalikan ke penyewa</strong>
                         <span class="text-gray-500">
-                            <?= $jumlahBelumKembali > 0 
-                                ? 'Jaminan tetap ditahan toko sampai seluruh barang selesai dikembalikan.' 
-                                : 'Ubah status seluruh kartu jaminan transaksi ini menjadi dikembalikan.' ?>
+                            Ubah status seluruh kartu jaminan transaksi ini menjadi dikembalikan.
                         </span>
                     </span>
                 </label>
 
                 <button type="submit"
-                        onclick="return confirm('Proses pengembalian seluruh sisa barang dan tutup transaksi ini?');"
                         class="btn-utama w-full py-3 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
@@ -729,6 +885,7 @@ require_once __DIR__ . '/../includes/header_admin.php';
     <!-- Script Update Pratinjau Denda via Fetch -->
     <script>
     (function () {
+        const formUtama     = document.getElementById('form-pengembalian-utama');
         const inputWaktu    = document.getElementById('input-waktu-kembali');
         const btnSekarang   = document.getElementById('btn-waktu-sekarang');
         const elLoading     = document.getElementById('indikator-loading');
@@ -738,6 +895,13 @@ require_once __DIR__ . '/../includes/header_admin.php';
         const elSubtotal    = document.getElementById('prev-subtotal');
         const elNominal     = document.getElementById('prev-nominal-denda');
         const elTotalAkhir  = document.getElementById('prev-total-akhir');
+        const elSudahBayar  = document.getElementById('prev-sudah-dibayar');
+        const elSisaTagihan = document.getElementById('prev-sisa-tagihan');
+        const kotakBayar    = document.getElementById('kotak-bayar-denda');
+        const chkBayarDenda = document.getElementById('checkbox-bayar-denda');
+        const lblBayarDenda = document.getElementById('label-nominal-bayar-denda');
+
+        let sisaTagihanSaatIni = <?= json_encode($sisaTagihanAwal) ?>;
 
         const idTransaksi   = <?= (int) $trx['id_transaksi'] ?>;
         const endpointUrl   = <?= json_encode(base_url('pengembalian/kembali.php')) ?>;
@@ -762,6 +926,32 @@ require_once __DIR__ . '/../includes/header_admin.php';
                     elNominal.textContent    = d.nominal_fmt;
                     elTotalAkhir.textContent = d.total_akhir_fmt;
 
+                    if (elSudahBayar && d.jumlah_dibayar_fmt) {
+                        elSudahBayar.textContent = d.jumlah_dibayar_fmt;
+                    }
+
+                    sisaTagihanSaatIni = Number(d.sisa_tagihan || 0);
+                    if (elSisaTagihan && d.sisa_tagihan_fmt) {
+                        elSisaTagihan.textContent = d.sisa_tagihan_fmt;
+                        if (sisaTagihanSaatIni > 0) {
+                            elSisaTagihan.classList.remove('text-emerald-700');
+                            elSisaTagihan.classList.add('text-rose-600');
+                        } else {
+                            elSisaTagihan.classList.remove('text-rose-600');
+                            elSisaTagihan.classList.add('text-emerald-700');
+                        }
+                    }
+
+                    if (kotakBayar && lblBayarDenda && chkBayarDenda) {
+                        if (sisaTagihanSaatIni > 0) {
+                            lblBayarDenda.textContent = d.sisa_tagihan_fmt;
+                            kotakBayar.classList.remove('hidden');
+                        } else {
+                            kotakBayar.classList.add('hidden');
+                            chkBayarDenda.checked = false;
+                        }
+                    }
+
                     if (Number(d.nominal) > 0) {
                         elNominal.classList.remove('text-emerald-700');
                         elNominal.classList.add('text-rose-600');
@@ -774,6 +964,18 @@ require_once __DIR__ . '/../includes/header_admin.php';
                 .finally(function () {
                     elLoading.classList.add('hidden');
                 });
+        }
+
+        if (formUtama) {
+            formUtama.addEventListener('submit', function (e) {
+                let pesanKonfirmasi = 'Proses pengembalian seluruh sisa barang dan selesaikan transaksi ini?';
+                if (sisaTagihanSaatIni > 0 && chkBayarDenda && !chkBayarDenda.checked) {
+                    pesanKonfirmasi = 'Denda belum dicentang sebagai lunas. Tetap catat pengembalian barang sekarang? (Transaksi akan tetap berstatus Menunggu Pelunasan Denda)';
+                }
+                if (!confirm(pesanKonfirmasi)) {
+                    e.preventDefault();
+                }
+            });
         }
 
         if (inputWaktu) {

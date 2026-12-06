@@ -23,8 +23,6 @@ if ($isDirect) {
     }
     $tanggalMulai = (string) ($_SESSION['keranjang']['tanggal_mulai'] ?? date('Y-m-d'));
 }
-<<<<<<< Updated upstream
-
 // ── 1. Ambil & Sinkronkan Jadwal / Durasi Sewa ─────────────────
 $tzJakarta = new DateTimeZone('Asia/Jakarta');
 $sekarang  = new DateTimeImmutable('now', $tzJakarta);
@@ -32,12 +30,6 @@ $hariIni   = $sekarang->format('Y-m-d');
 
 if ($tanggalMulai < $hariIni) {
     $tanggalMulai = $hariIni;
-=======
- 
-$subtotalHarian = 0;
-foreach ($keranjang as $item) {
-    $subtotalHarian += $item['harga_sewa_per_hari'] * $item['jumlah'];
->>>>>>> Stashed changes
 }
 
 $dtTanggal = DateTimeImmutable::createFromFormat('Y-m-d', $tanggalMulai, $tzJakarta) ?: $sekarang;
@@ -536,7 +528,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <strong class="text-[#111111]">• Pengembalian &amp; Denda Progresif</strong><br>
                     - Toleransi keterlambatan maksimal 1 jam dari jadwal pengembalian.<br>
                     - Keterlambatan lebih dari 1 sampai 3 jam dikenakan denda tetap sebesar Rp 50.000.<br>
-                    - Keterlambatan lebih dari 3 jam dihitung sebagai denda sewa 1 hari penuh.
+                    - Keterlambatan lebih dari 3 jam dikenakan denda Rp 50.000 ditambah sewa baru 1 hari penuh sesuai harga barang yang disewa.
                 </div>
                 <div>
                     <strong class="text-[#111111]">• Kondisi &amp; Tanggung Jawab Barang</strong><br>

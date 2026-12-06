@@ -397,7 +397,7 @@ $$;
 -- Tahap 7: input waktu kembali + denda keterlambatan progresif (status tetap disewa
 -- sampai admin klik Selesai). Aturan dicocokkan dari tabel denda:
 --   batas_min_jam < keterlambatan (jam) <= batas_max_jam
---   nominal_tetap -> nilai_denda ; sewa_harian -> SUM(harga_satuan x jumlah) 1 hari penuh
+--   nominal_tetap -> nilai_denda ; sewa_harian -> nilai_denda + SUM(harga_satuan x jumlah) 1 hari penuh
 CREATE OR REPLACE PROCEDURE sp_proses_pengembalian(
     p_id_transaksi   INTEGER,
     p_waktu_kembali  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -439,7 +439,7 @@ BEGIN
         IF v_aturan.jenis_denda = 'nominal_tetap' THEN
             v_nominal := v_aturan.nilai_denda;
         ELSE
-            SELECT COALESCE(SUM(harga_satuan * jumlah), 0) INTO v_nominal
+            SELECT COALESCE(v_aturan.nilai_denda, 0) + COALESCE(SUM(harga_satuan * jumlah), 0) INTO v_nominal
               FROM detail_transaksi
              WHERE id_transaksi = p_id_transaksi;
         END IF;
