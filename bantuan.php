@@ -33,7 +33,8 @@ $jamToleransi     = (int) ($dendaToleransi['batas_max_jam'] ?? 1);
 $jamFlatMin       = (int) ($dendaFlat['batas_min_jam'] ?? 1);
 $jamFlatMax       = (int) ($dendaFlat['batas_max_jam'] ?? 3);
 $nominalDendaFlat = (float) ($dendaFlat['nilai_denda'] ?? 50000);
-$jamHarianMin     = (int) ($dendaHarian['batas_min_jam'] ?? 3);
+$jamHarianMin        = (int) ($dendaHarian['batas_min_jam'] ?? 3);
+$nominalDendaHarian  = (float) ($dendaHarian['nilai_denda'] ?? 50000);
 
 $toko = ambil_pengaturan_toko();
 $waClean = preg_replace('/\D+/', '', $toko['kontak']);
@@ -181,9 +182,9 @@ require_once __DIR__ . '/includes/header.php';
                             Telat &gt; <?= (int) $jamHarianMin ?> Jam
                         </span>
                         <span class="text-red-700 font-extrabold text-xs block mt-1">
-                            Sewa 1 Hari Penuh
+                            <?= e(format_rupiah($nominalDendaHarian)) ?> + Sewa 1 Hari Penuh
                         </span>
-                        <p class="text-[11px] text-red-900/80 mt-1 m-0">Dihitung sebesar tarif sewa 1 hari seluruh unit pada transaksi.</p>
+                        <p class="text-[11px] text-red-900/80 mt-1 m-0">Denda dasar ditambah tarif sewa 1 hari sesuai harga barang yang disewa.</p>
                     </div>
                 </div>
             </div>

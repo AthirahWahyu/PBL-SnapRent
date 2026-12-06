@@ -26,20 +26,25 @@ if ($refAsal === 'dashboard') {
 
 try {
     // 1. Ambil data transaksi + penyewa + admin + aturan denda
-    $stmt = $pdo->prepare('
+    $stmt = $pdo->prepare(<<<'SQL'
         SELECT
             t.*,
             p.nama_penyewa,
             p.no_telepon,
             a.nama_lengkap AS nama_admin,
-            d.keterangan   AS keterangan_denda
+            d.keterangan   AS keterangan_denda,
+            (
+                t.status_transaksi = 'disewa'
+                AND t.waktu_aktual_kembali IS NULL
+                AND CURRENT_TIMESTAMP >= (t.waktu_rencana_kembali - INTERVAL '6 hours')
+            ) AS perlu_reminder_wa
         FROM transaksi t
         JOIN penyewa p ON p.id_penyewa = t.id_penyewa
         LEFT JOIN admin a ON a.id_admin = t.id_admin
         LEFT JOIN denda d ON d.id_denda = t.id_denda
         WHERE t.id_transaksi = :id
         LIMIT 1
-    ');
+    SQL);
     $stmt->execute([':id' => $idTransaksi]);
     $transaksi = $stmt->fetch();
 
@@ -120,12 +125,16 @@ if ($statusTrans !== 'menunggu_verifikasi') {
     $alasanSetujui = 'Verifikasi bukti bayar awal dan setujui pesanan menjadi Menunggu Diambil.';
 }
 
-// 3. Tandai Lunas (Verifikasi Pembayaran Cash di Toko saat Ambil Barang)
-$bolehTandaiLunas = (!$sudahLunas && in_array($statusTrans, ['menunggu_diambil', 'disewa'], true));
-if ($sudahLunas) {
-    $alasanLunas = 'Nonaktif: Pembayaran sudah berstatus Lunas.';
+// 3. Tandai Lunas (Khusus Pelunasan DP 50% di Toko sebelum barang diambil)
+$bolehTandaiLunas = ($isDp50 && !$sudahLunas && $statusTrans === 'menunggu_diambil');
+if (!$isDp50) {
+    $alasanLunas = 'Nonaktif: Pelunasan di halaman transaksi hanya berlaku untuk skema DP 50%.';
+} elseif ($sudahLunas) {
+    $alasanLunas = 'Nonaktif: Pembayaran sewa sudah berstatus Lunas.';
 } elseif ($statusTrans === 'menunggu_verifikasi') {
     $alasanLunas = 'Nonaktif: Setujui booking terlebih dahulu sebelum mencatat pelunasan di toko.';
+} elseif ($statusTrans === 'disewa') {
+    $alasanLunas = 'Nonaktif: Pelunasan DP 50% sudah selesai. Jika terdapat denda, verifikasi pembayaran dilakukan di halaman Pengembalian.';
 } elseif (in_array($statusTrans, ['dibatalkan', 'selesai'], true)) {
     $alasanLunas = 'Nonaktif: Transaksi sudah berstatus ' . ucfirst($statusTrans) . '.';
 } else {
@@ -226,7 +235,7 @@ require_once __DIR__ . '/../includes/header_admin.php';
     </div>
 
     <div class="flex items-center gap-2">
-        <?php if ($statusTrans === 'disewa' && !empty($transaksi['no_telepon'])): ?>
+        <?php if (boleh_kirim_reminder_wa($transaksi)): ?>
             <?php
             // Siapkan ringkasan daftar barang untuk reminder
             $arrNamaB = array_map(fn($it) => $it['nama_barang'], $daftarBarang);
@@ -700,6 +709,24 @@ require_once __DIR__ . '/../includes/header_admin.php';
                                     Tandai Lunas
                                 </button>
                             </form>
+                        </div>
+                    </div>
+                <?php endif; ?>
+
+                <?php if ($statusTrans === 'disewa' && !$sudahLunas): ?>
+                    <!-- Informasi Denda: Verifikasi di Halaman Pengembalian -->
+                    <div class="p-4 rounded-2xl border border-amber-200 bg-amber-50/70">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <div class="text-xs font-bold text-amber-900">Tagihan Denda Pengembalian Belum Lunas</div>
+                                <p class="text-[11px] text-amber-800 mt-0.5">
+                                    Verifikasi pembayaran denda dilakukan langsung di halaman Pengembalian Barang.
+                                </p>
+                            </div>
+                            <a href="<?= e(base_url('pengembalian/kembali.php?id=' . $idTransaksi . ($refAsal ? '&ref=' . urlencode($refAsal) : ''))) ?>"
+                               class="btn-utama text-xs py-2 px-4">
+                                Proses di Pengembalian
+                            </a>
                         </div>
                     </div>
                 <?php endif; ?>

@@ -138,9 +138,11 @@ DECLARE
     v_status_trx   VARCHAR(20);
     v_aturan       denda%ROWTYPE;
     v_denda_item   NUMERIC(12,2) := 0;
-    v_harga_satuan NUMERIC(12,2);
-    v_jumlah       INTEGER;
-    v_masih_ada    INTEGER;
+    v_harga_satuan          NUMERIC(12,2);
+    v_jumlah                INTEGER;
+    v_masih_ada             INTEGER;
+    v_sudah_ada_denda_dasar BOOLEAN := FALSE;
+    v_denda_dasar           NUMERIC(12,2) := 0;
 BEGIN
     SELECT status_transaksi INTO v_status_trx
       FROM transaksi
@@ -173,10 +175,23 @@ BEGIN
          LIMIT 1;
 
         IF FOUND THEN
+            SELECT EXISTS (
+                SELECT 1
+                  FROM detail_transaksi
+                 WHERE id_transaksi = p_id_transaksi
+                   AND id_barang <> p_id_barang
+                   AND nominal_denda > 0
+            ) INTO v_sudah_ada_denda_dasar;
+
+            v_denda_dasar := CASE
+                WHEN v_sudah_ada_denda_dasar THEN 0
+                ELSE COALESCE(v_aturan.nilai_denda, 0)
+            END;
+
             IF v_aturan.jenis_denda = 'nominal_tetap' THEN
-                v_denda_item := v_aturan.nilai_denda;
+                v_denda_item := v_denda_dasar;
             ELSE
-                v_denda_item := v_harga_satuan * v_jumlah; -- 1 hari sewa untuk item ini
+                v_denda_item := v_denda_dasar + (v_harga_satuan * v_jumlah); -- denda dasar (sekali per transaksi) + 1 hari sewa item ini
             END IF;
         END IF;
     END IF;

@@ -43,7 +43,7 @@ try {
 
     // Kunci baris transaksi agar tidak terjadi race condition
     $stmt = $pdo->prepare('
-        SELECT id_transaksi, status_transaksi, status_pembayaran, waktu_mulai_sewa, waktu_rencana_kembali
+        SELECT id_transaksi, status_transaksi, status_pembayaran, skema_pembayaran, waktu_mulai_sewa, waktu_rencana_kembali
         FROM transaksi
         WHERE id_transaksi = :id
         FOR UPDATE
@@ -59,13 +59,24 @@ try {
 
     $statusSaatIni = (string) $transaksi['status_transaksi'];
     $bayarSaatIni  = (string) $transaksi['status_pembayaran'];
+    $skemaSaatIni  = (string) ($transaksi['skema_pembayaran'] ?? 'lunas');
 
-    // ── Aksi 1: Tandai Lunas (Verifikasi Pembayaran) ─────────────────────────
+    // ── Aksi 1: Tandai Lunas (Khusus Pelunasan DP 50% sebelum barang diambil) ─
     if ($aksi === 'lunas') {
         if (in_array($statusSaatIni, ['dibatalkan', 'selesai'], true)) {
             $pdo->rollBack();
             flash_set('error', 'Pembayaran tidak dapat diubah karena transaksi sudah berstatus ' . ucfirst($statusSaatIni) . '.');
             redirect($urlDetail);
+        }
+        if ($skemaSaatIni !== 'dp_50') {
+            $pdo->rollBack();
+            flash_set('error', 'Pelunasan pada halaman transaksi hanya berlaku untuk skema pembayaran DP 50%.');
+            redirect($urlDetail);
+        }
+        if ($statusSaatIni === 'disewa') {
+            $pdo->rollBack();
+            flash_set('error', 'Pelunasan denda saat masa sewa diverifikasi langsung melalui halaman Pengembalian Barang.');
+            redirect('pengembalian/kembali.php?id=' . $idTransaksi);
         }
         if ($bayarSaatIni === 'lunas') {
             $pdo->rollBack();
@@ -83,7 +94,7 @@ try {
         $stmtUpd->execute([':id' => $idTransaksi]);
         $pdo->commit();
 
-        flash_set('sukses', 'Status pembayaran berhasil ditandai sebagai Lunas.');
+        flash_set('sukses', 'Status pembayaran DP 50% berhasil ditandai sebagai Lunas.');
         redirect($urlDetail);
     }
 

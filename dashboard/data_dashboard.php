@@ -104,6 +104,7 @@ if (!defined('_DATA_DASHBOARD_LOADED')) {
                 t.waktu_pemesanan,
                 t.waktu_mulai_sewa,
                 t.waktu_rencana_kembali,
+                t.waktu_aktual_kembali,
                 t.status_transaksi,
                 t.status_pembayaran,
                 t.total_tagihan,
@@ -111,6 +112,11 @@ if (!defined('_DATA_DASHBOARD_LOADED')) {
                 COALESCE(v.mendekati_batas, FALSE) AS mendekati_batas,
                 COALESCE(v.jam_terlambat, 0) AS jam_terlambat,
                 (t.status_transaksi = 'disewa' AND t.waktu_rencana_kembali::DATE <= CURRENT_DATE) AS is_wajib_kembali,
+                (
+                    t.status_transaksi = 'disewa'
+                    AND t.waktu_aktual_kembali IS NULL
+                    AND CURRENT_TIMESTAMP >= (t.waktu_rencana_kembali - INTERVAL '6 hours')
+                ) AS perlu_reminder_wa,
                 COALESCE(
                     (
                         SELECT STRING_AGG(b.nama_barang, ', ' ORDER BY b.nama_barang)
@@ -134,6 +140,16 @@ if (!defined('_DATA_DASHBOARD_LOADED')) {
         $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
         $stmt->execute();
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /** 6b. Menentukan apakah tombol 'Kembali' ditampilkan di tabel dasbor (H-6 jam atau menunggu pelunasan denda) */
+    function db_boleh_tombol_kembali(array $r): bool
+    {
+        if (($r['status_transaksi'] ?? '') !== 'disewa') {
+            return false;
+        }
+
+        return !empty($r['perlu_reminder_wa']) || !empty($r['waktu_aktual_kembali']);
     }
 
     /**
@@ -233,10 +249,9 @@ if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) 
             $idTrans = (int) $r['id_transaksi'];
             $st      = (string) $r['status_transaksi'];
             $isKembali = !empty($r['is_wajib_kembali']);
-            $urlWaReminder = '';
-            if ($st === 'disewa' && !empty($r['no_telepon'])) {
-                $urlWaReminder = buat_link_wa_reminder_kembali($r);
-            }
+            $urlWaReminder = boleh_kirim_reminder_wa($r)
+                ? buat_link_wa_reminder_kembali($r)
+                : '';
 
             $list_hari_ini[] = [
                 'no'                    => $idx + 1,
@@ -253,7 +268,9 @@ if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) 
                 'is_wajib_kembali'      => $isKembali,
                 'url_wa_reminder'       => $urlWaReminder,
                 'url_detail'            => base_url('transaksi/detail.php?id=' . $idTrans . '&ref=dashboard'),
-                'url_kembali'           => base_url('pengembalian/kembali.php?id=' . $idTrans . '&ref=dashboard'),
+                'url_kembali'           => db_boleh_tombol_kembali($r)
+                    ? base_url('pengembalian/kembali.php?id=' . $idTrans . '&ref=dashboard')
+                    : '',
             ];
         }
 

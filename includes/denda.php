@@ -17,7 +17,7 @@ define('_DENDA_LOADED', true);
  *     dan (batas_max_jam IS NULL atau telat_jam <= batas_max_jam)
  *     diurutkan berdasarkan batas_min_jam DESC
  *   - jenis_denda = 'nominal_tetap' -> nilai_denda
- *   - jenis_denda = 'sewa_harian'   -> SUM(harga_satuan * jumlah) dari detail_transaksi
+ *   - jenis_denda = 'sewa_harian'   -> nilai_denda + SUM(harga_satuan * jumlah) dari detail_transaksi
  *
  * @param PDO      $pdo           Koneksi PDO PostgreSQL aktif
  * @param int      $id_transaksi  ID transaksi yang dihitung
@@ -110,8 +110,8 @@ function hitung_denda_preview(PDO $pdo, int $id_transaksi, DateTime $waktu_kemba
         if ($jenisDenda === 'nominal_tetap') {
             $nominal = (float) $aturan['nilai_denda'];
         } else {
-            // sewa_harian = jumlah (harga_satuan x jumlah) semua barang pada transaksi
-            $nominal = $totalHargaSatuan;
+            // sewa_harian = denda dasar (nilai_denda) + jumlah (harga_satuan x jumlah) semua barang pada transaksi
+            $nominal = (float) $aturan['nilai_denda'] + $totalHargaSatuan;
         }
     }
 
