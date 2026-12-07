@@ -48,6 +48,11 @@ $menuPelanggan = [
         'label' => 'Pusat Bantuan',
         'aktif' => ($scriptSaatIni === 'bantuan.php'),
     ],
+    [
+        'href'  => base_url('riwayat/index.php'),
+        'label' => 'Riwayat Sewa',
+        'aktif' => str_contains($uriPath, '/riwayat/'),
+    ],
 ];
 ?>
 <!DOCTYPE html>
