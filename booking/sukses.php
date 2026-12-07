@@ -85,7 +85,7 @@ $labelTglKembali = (int) $dtKembali->format('d') . ' ' . ($namaBulan[(int) $dtKe
 $labelWaktuBuat  = (int) $dtDibuat->format('d') . ' ' . ($namaBulan[(int) $dtDibuat->format('n')] ?? '') . ' ' . $dtDibuat->format('Y') . ', ' . $dtDibuat->format('H:i') . ' WIB';
 
 $mapLabelMetode = [
-    'transfer' => 'Transfer Bank (BCA)',
+    'transfer' => 'Transfer Bank (BRI)',
     'qris'     => 'QRIS (Transfer QR)',
 ];
 $labelMetode = $mapLabelMetode[$trx['jenis_pembayaran']] ?? ucfirst((string) $trx['jenis_pembayaran']);

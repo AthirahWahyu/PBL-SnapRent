@@ -53,7 +53,7 @@ if (!function_exists('susun_pesan_invoice_whatsapp')) {
         $rawJenisBayar = strtolower((string) ($transaksi['jenis_pembayaran'] ?? ($transaksi['metode_pembayaran'] ?? 'transfer')));
         $labelMetode   = match ($rawJenisBayar) {
             'qris'     => 'QRIS (Instan)',
-            'transfer' => 'Transfer Bank (BCA / Mandiri)',
+            'transfer' => 'Transfer Bank (BRI)',
             'tunai'    => 'Tunai (Cash)',
             default    => strtoupper($rawJenisBayar),
         };
