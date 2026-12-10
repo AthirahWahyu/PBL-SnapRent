@@ -74,7 +74,7 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-gray-50 border border-gray-200 rounded-xl px-4 py-3">
                 <div class="text-xs sm:text-sm text-gray-700">
                     Menampilkan riwayat untuk <span class="font-semibold text-gray-900"><?= e(samarkan_nama((string) $penyewa['nama_penyewa'])) ?></span>
-                    (<span class="font-mono text-gray-600"><?= e((string) $penyewa['no_telepon']) ?></span>)
+                    (<span class="font-mono text-gray-600"><?= e((string) $penyewa['nomor_telepon']) ?></span>)
                 </div>
                 <div class="text-xs font-semibold text-gray-700">
                     Total ditemukan: <?= count($daftarTrx) ?> transaksi
@@ -109,10 +109,10 @@ require_once __DIR__ . '/../includes/header.php';
                         $badgeTrx    = badge_status_transaksi((string) $trx['status_transaksi']);
                         $badgeBayar  = badge_status_pembayaran((string) $trx['status_pembayaran']);
                         $totalTagih  = (float) $trx['total_tagihan'];
-                        $sudahBayar  = (float) $trx['jumlah_dibayar'];
+                        $sudahBayar  = (float) $trx['total_dibayar'];
                         $sisaTagih   = max(0.0, $totalTagih - $sudahBayar);
-                        $denda       = (float) $trx['nominal_denda'];
-                        $kerusakan   = (float) $trx['biaya_kerusakan'];
+                        $denda       = (float) $trx['total_denda_keterlambatan'];
+                        $kerusakan   = (float) $trx['total_biaya_kerusakan'];
                         $pesanWa     = rawurlencode("Halo admin SnapRent, saya ingin menanyakan status pesanan *{$trx['nomor_transaksi']}*.");
                     ?>
                         <article class="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm space-y-4">
@@ -123,7 +123,7 @@ require_once __DIR__ . '/../includes/header.php';
                                         #<?= e((string) $trx['nomor_transaksi']) ?>
                                     </span>
                                     <span class="text-[11px] text-gray-500">
-                                        Dipesan <?= e(format_tanggal((string) $trx['waktu_pemesanan'])) ?>
+                                        Dipesan <?= e(format_tanggal((string) $trx['tanggal_waktu_pemesanan'])) ?>
                                     </span>
                                 </div>
                                 <div class="flex flex-wrap items-center gap-1.5">
@@ -141,17 +141,23 @@ require_once __DIR__ . '/../includes/header.php';
                                 <div class="space-y-1.5">
                                     <div class="text-[11px] font-semibold uppercase tracking-wider text-gray-500">Jadwal Sewa</div>
                                     <div class="text-gray-800">
-                                        <span class="text-gray-500">Mulai:</span>
-                                        <span class="font-medium"><?= e(format_tanggal((string) $trx['waktu_mulai_sewa'])) ?></span>
+                                        <span class="text-gray-500">Rencana Ambil:</span>
+                                        <span class="font-medium"><?= e(format_tanggal((string) $trx['tanggal_waktu_rencana_ambil'])) ?></span>
                                     </div>
+                                    <?php if (!empty($trx['tanggal_waktu_aktual_ambil'])): ?>
+                                        <div class="text-gray-800">
+                                            <span class="text-gray-500">Aktual Ambil:</span>
+                                            <span class="font-medium"><?= e(format_tanggal((string) $trx['tanggal_waktu_aktual_ambil'])) ?></span>
+                                        </div>
+                                    <?php endif; ?>
                                     <div class="text-gray-800">
                                         <span class="text-gray-500">Rencana Kembali:</span>
-                                        <span class="font-medium"><?= e(format_tanggal((string) $trx['waktu_rencana_kembali'])) ?></span>
+                                        <span class="font-medium"><?= e(format_tanggal((string) $trx['tanggal_waktu_rencana_kembali'])) ?></span>
                                     </div>
-                                    <?php if (!empty($trx['waktu_aktual_kembali'])): ?>
+                                    <?php if (!empty($trx['tanggal_waktu_aktual_kembali'])): ?>
                                         <div class="text-gray-800">
                                             <span class="text-gray-500">Dikembalikan:</span>
-                                            <span class="font-medium text-emerald-700"><?= e(format_tanggal((string) $trx['waktu_aktual_kembali'])) ?></span>
+                                            <span class="font-medium text-emerald-700"><?= e(format_tanggal((string) $trx['tanggal_waktu_aktual_kembali'])) ?></span>
                                         </div>
                                     <?php endif; ?>
                                 </div>
@@ -164,8 +170,12 @@ require_once __DIR__ . '/../includes/header.php';
                                         <ul class="space-y-1 m-0 pl-0 list-none">
                                             <?php foreach ($items as $itm): ?>
                                                 <li class="flex items-center justify-between gap-2 text-xs sm:text-sm text-gray-800">
-                                                    <span><?= (int) $itm['jumlah'] ?>x <?= e((string) $itm['nama_barang']) ?></span>
-                                                    <span class="font-medium text-gray-600 whitespace-nowrap"><?= e(format_rupiah($itm['subtotal'])) ?></span>
+                                                    <span>
+                                                        <?= e((string) $itm['nama_barang']) ?>
+                                                        <span class="font-mono text-[11px] text-gray-500">[<?= e((string) $itm['kode_barang']) ?>]</span>
+                                                        <span class="text-[11px] text-gray-500">(<?= (int) ($itm['durasi_sewa_hari'] ?? 1) ?>h)</span>
+                                                    </span>
+                                                    <span class="font-medium text-gray-600 whitespace-nowrap"><?= e(format_rupiah($itm['subtotal_sewa'])) ?></span>
                                                 </li>
                                             <?php endforeach; ?>
                                         </ul>

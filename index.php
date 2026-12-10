@@ -113,10 +113,10 @@ $sqlBarang = '
     SELECT b.id_barang,
            b.id_kategori,
            k.nama_kategori,
+           b.kode_barang,
            b.nama_barang,
-           b.foto_barang,
+           b.path_foto_barang,
            b.harga_sewa_per_hari,
-           b.stok,
            b.status_barang
       FROM barang b
       JOIN kategori k ON k.id_kategori = b.id_kategori
@@ -129,7 +129,7 @@ if ($idKategori !== null) {
     $paramsBarang[':id_kategori'] = $idKategori;
 }
 if ($kataKunci !== '') {
-    $sqlBarang .= ' AND (b.nama_barang ILIKE :cari OR k.nama_kategori ILIKE :cari)';
+    $sqlBarang .= ' AND (b.nama_barang ILIKE :cari OR b.kode_barang ILIKE :cari OR k.nama_kategori ILIKE :cari)';
     $paramsBarang[':cari'] = '%' . $kataKunci . '%';
 }
 $sqlBarang .= ' ORDER BY b.id_barang ASC';
@@ -143,7 +143,7 @@ $mapTersediaRentang = [];
 if ($rentangValid && $mulaiSql !== null && $selesaiSql !== null) {
     $barisTersedia = ambil_barang_tersedia($pdo, $mulaiSql, $selesaiSql, $idKategori);
     foreach ($barisTersedia as $bt) {
-        $mapTersediaRentang[(int) $bt['id_barang']] = (int) $bt['sisa_stok'];
+        $mapTersediaRentang[(int) $bt['id_barang']] = true;
     }
 }
 
@@ -154,27 +154,18 @@ $besokSql    = $sekarang->modify('+1 day')->format('Y-m-d H:i:s');
 
 foreach ($semuaBarang as &$item) {
     $idBrg = (int) $item['id_barang'];
-    $item['foto_barang'] = resolusi_foto_barang(
-        $item['foto_barang'] ?? null,
+    $item['path_foto_barang'] = resolusi_foto_barang(
+        $item['path_foto_barang'] ?? null,
         $item['nama_barang'] ?? null,
         $pdo,
         $idBrg
     );
     if ($rentangValid) {
-        $sisa = $mapTersediaRentang[$idBrg] ?? 0;
-        $item['tersedia']  = ($sisa > 0);
-        $item['sisa_stok'] = $sisa;
+        $item['tersedia'] = !empty($mapTersediaRentang[$idBrg]);
     } else {
-        // Tanpa filter rentang waktu: periksa ketersediaan real-time hari ini dari database
-        $aktif = ($item['status_barang'] === 'aktif' && (int) $item['stok'] > 0);
-        if ($aktif) {
-            $sisaRealtime = ambil_sisa_stok($pdo, $idBrg, $sekarangSql, $besokSql);
-            $item['tersedia']  = ($sisaRealtime > 0);
-            $item['sisa_stok'] = $sisaRealtime;
-        } else {
-            $item['tersedia']  = false;
-            $item['sisa_stok'] = 0;
-        }
+        // Tanpa filter rentang waktu: periksa ketersediaan unit real-time hari ini dari database
+        $aktif = ($item['status_barang'] === 'aktif');
+        $item['tersedia'] = $aktif && cek_unit_tersedia($pdo, $idBrg, $sekarangSql, $besokSql);
     }
     if ($item['tersedia']) {
         $totalTersedia++;
@@ -216,11 +207,12 @@ if ($rentangValid && $mulaiSql !== null && $selesaiSql !== null) {
 function render_kartu_produk_katalog(array $brg): string
 {
     $idBarang     = (int) $brg['id_barang'];
+    $kodeBarang   = (string) ($brg['kode_barang'] ?? '');
     $namaBarang   = $brg['nama_barang'] ?? '';
     $namaKategori = $brg['nama_kategori'] ?? '';
     $hargaSewa    = format_rupiah($brg['harga_sewa_per_hari'] ?? 0);
     $tersedia     = !empty($brg['tersedia']);
-    $fotoRel      = resolusi_foto_barang($brg['foto_barang'] ?? null, $namaBarang);
+    $fotoRel      = resolusi_foto_barang($brg['path_foto_barang'] ?? null, $namaBarang);
     $adaFotoFisik = ($fotoRel !== '');
     $urlFoto      = $adaFotoFisik ? base_url($fotoRel) : '';
 
@@ -249,8 +241,10 @@ function render_kartu_produk_katalog(array $brg): string
             <?php endif; ?>
         </div>
 
-        <!-- Kategori Kecil -->
-        <span class="kartu-produk__kategori"><?= e($namaKategori) ?></span>
+        <!-- Kategori & Kode Unit -->
+        <span class="kartu-produk__kategori">
+            <?= e($namaKategori) ?><?= $kodeBarang !== '' ? ' · ' . e($kodeBarang) : '' ?>
+        </span>
 
         <!-- Nama Barang -->
         <h2 class="kartu-produk__judul line-clamp-2" title="<?= e($namaBarang) ?>">

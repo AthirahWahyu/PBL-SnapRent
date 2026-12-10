@@ -67,10 +67,10 @@ if (!empty($idsBarang)) {
     $placeholders = implode(',', array_fill(0, count($idsBarang), '?'));
     $stmt = $pdo->prepare("
         SELECT b.id_barang,
+               b.kode_barang,
                b.nama_barang,
-               b.foto_barang,
+               b.path_foto_barang,
                b.harga_sewa_per_hari,
-               b.stok,
                b.status_barang,
                k.nama_kategori
           FROM barang b
@@ -92,49 +92,46 @@ if (!empty($idsBarang)) {
             continue;
         }
         $brg = $mapDb[$idBrg];
-        $jumlahUnit  = max(1, (int) ($itemsSession[$idBrg]['jumlah'] ?? 1));
-        $durasiItem  = max(1, (int) ($itemsSession[$idBrg]['hari'] ?? ($_SESSION['keranjang']['hari'] ?? 1)));
-        
-        // Simpan durasi per item ke sesi
+        $durasiItem = max(1, (int) ($itemsSession[$idBrg]['hari'] ?? ($_SESSION['keranjang']['hari'] ?? 1)));
+
+        // Simpan durasi per item ke sesi (1 baris barang = 1 unit fisik)
         $_SESSION['keranjang']['items'][$idBrg]['hari'] = $durasiItem;
         if ($durasiItem > $maksDurasiHari) {
             $maksDurasiHari = $durasiItem;
         }
 
-        $dtSelesaiItem = $dtMulai->modify('+' . $durasiItem . ' days');
+        $dtSelesaiItem  = $dtMulai->modify('+' . $durasiItem . ' days');
         $selesaiItemSql = $dtSelesaiItem->format('Y-m-d H:i:s');
 
-        $aktifMaster = ($brg['status_barang'] === 'aktif' && (int) $brg['stok'] > 0);
-        $sisaStok    = ambil_sisa_stok($pdo, $idBrg, $mulaiSql, $selesaiItemSql);
-        $tersedia    = ($aktifMaster && $sisaStok >= $jumlahUnit);
+        $aktifMaster = ($brg['status_barang'] === 'aktif');
+        $tersedia    = $aktifMaster && cek_unit_tersedia($pdo, $idBrg, $mulaiSql, $selesaiItemSql);
 
         if (!$tersedia) {
             $adaItemTidakTersedia = true;
         }
 
         $hargaSatuan = (float) $brg['harga_sewa_per_hari'];
-        $subtotal    = $hargaSatuan * $jumlahUnit * $durasiItem;
+        $subtotal    = $hargaSatuan * $durasiItem;
         if ($tersedia) {
             $totalPerkiraan += $subtotal;
         }
 
-        $fotoRel      = resolusi_foto_barang($brg['foto_barang'] ?? null, $brg['nama_barang'] ?? null, $pdo, $idBrg);
+        $fotoRel      = resolusi_foto_barang($brg['path_foto_barang'] ?? null, $brg['nama_barang'] ?? null, $pdo, $idBrg);
         $adaFotoFisik = ($fotoRel !== '');
         $urlFoto      = $adaFotoFisik ? base_url($fotoRel) : '';
 
         $daftarItemKeranjang[] = [
-            'id_barang'        => $idBrg,
-            'nama_barang'      => $brg['nama_barang'],
-            'nama_kategori'    => $brg['nama_kategori'],
-            'jumlah'           => $jumlahUnit,
-            'durasi_hari'      => $durasiItem,
-            'rencana_kembali'  => $dtSelesaiItem->format('d/m/Y'),
-            'sisa_stok'        => $sisaStok,
-            'harga_satuan'     => $hargaSatuan,
-            'subtotal'         => $subtotal,
-            'tersedia'         => $tersedia,
-            'ada_foto'         => $adaFotoFisik,
-            'url_foto'         => $urlFoto,
+            'id_barang'       => $idBrg,
+            'kode_barang'     => $brg['kode_barang'],
+            'nama_barang'     => $brg['nama_barang'],
+            'nama_kategori'   => $brg['nama_kategori'],
+            'durasi_hari'     => $durasiItem,
+            'rencana_kembali' => $dtSelesaiItem->format('d/m/Y'),
+            'harga_satuan'    => $hargaSatuan,
+            'subtotal'        => $subtotal,
+            'tersedia'        => $tersedia,
+            'ada_foto'        => $adaFotoFisik,
+            'url_foto'        => $urlFoto,
         ];
     }
 }
@@ -201,59 +198,35 @@ $bisaCheckout = (!empty($daftarItemKeranjang) && !$adaItemTidakTersedia);
                         <?php endif; ?>
                     </div>
 
-                    <!-- Rincian Barang, Kontrol Jumlah Unit & Durasi Hari, & Subtotal -->
+                    <!-- Rincian Barang, Kontrol Durasi Hari, & Subtotal (1 Baris = 1 Unit Fisik) -->
                     <div class="item-keranjang__info">
                         <div class="font-bold text-sm text-[#111111] leading-snug">
                             <?= e($item['nama_barang']) ?>
                         </div>
-                        <div class="text-xs text-gray-600 mt-0.5">
-                            <?= e(format_rupiah($item['harga_satuan'])) ?> / Hari
+                        <div class="text-[11px] font-mono text-gray-500 mt-0.5">
+                            Kode: <?= e($item['kode_barang']) ?> · <?= e(format_rupiah($item['harga_satuan'])) ?> / Hari
                         </div>
 
-                        <!-- Kontrol Unit & Kontrol Hari -->
+                        <!-- Kontrol Durasi Hari Per Unit -->
                         <div class="flex flex-wrap items-center justify-between gap-2 mt-2">
-                            <div class="flex flex-wrap items-center gap-3">
-                                <!-- Kontrol Jumlah Unit -->
-                                <div class="inline-flex items-center gap-1">
-                                    <span class="text-[11px] text-gray-500 mr-0.5">Unit:</span>
-                                    <button type="button"
-                                            data-ubah-qty="-1"
-                                            data-id="<?= (int) $item['id_barang'] ?>"
-                                            data-qty-sekarang="<?= (int) $item['jumlah'] ?>"
-                                            class="btn-sekunder px-1.5 py-0.5 text-xs font-bold"
-                                            aria-label="Kurangi jumlah unit">−</button>
-                                    <span class="text-xs font-bold text-[#111111] min-w-[18px] text-center">
-                                        <?= (int) $item['jumlah'] ?>
-                                    </span>
-                                    <button type="button"
-                                            data-ubah-qty="1"
-                                            data-id="<?= (int) $item['id_barang'] ?>"
-                                            data-qty-sekarang="<?= (int) $item['jumlah'] ?>"
-                                            class="btn-sekunder px-1.5 py-0.5 text-xs font-bold"
-                                            <?= (int) $item['jumlah'] >= (int) $item['sisa_stok'] ? 'disabled' : '' ?>
-                                            aria-label="Tambah jumlah unit">+</button>
-                                </div>
-
-                                <!-- Kontrol Durasi Hari Per Barang -->
-                                <div class="inline-flex items-center gap-1">
-                                    <span class="text-[11px] text-gray-500 mr-0.5">Sewa:</span>
-                                    <button type="button"
-                                            data-ubah-durasi-item="-1"
-                                            data-id="<?= (int) $item['id_barang'] ?>"
-                                            data-hari-sekarang="<?= (int) $item['durasi_hari'] ?>"
-                                            class="btn-sekunder px-1.5 py-0.5 text-xs font-bold"
-                                            <?= (int) $item['durasi_hari'] <= 1 ? 'disabled' : '' ?>
-                                            aria-label="Kurangi durasi sewa">−</button>
-                                    <span class="text-xs font-bold text-[#111111] min-w-[20px] text-center">
-                                        <?= (int) $item['durasi_hari'] ?>h
-                                    </span>
-                                    <button type="button"
-                                            data-ubah-durasi-item="1"
-                                            data-id="<?= (int) $item['id_barang'] ?>"
-                                            data-hari-sekarang="<?= (int) $item['durasi_hari'] ?>"
-                                            class="btn-sekunder px-1.5 py-0.5 text-xs font-bold"
-                                            aria-label="Tambah durasi sewa">+</button>
-                                </div>
+                            <div class="inline-flex items-center gap-1">
+                                <span class="text-[11px] text-gray-500 mr-0.5">Sewa:</span>
+                                <button type="button"
+                                        data-ubah-durasi-item="-1"
+                                        data-id="<?= (int) $item['id_barang'] ?>"
+                                        data-hari-sekarang="<?= (int) $item['durasi_hari'] ?>"
+                                        class="btn-sekunder px-1.5 py-0.5 text-xs font-bold"
+                                        <?= (int) $item['durasi_hari'] <= 1 ? 'disabled' : '' ?>
+                                        aria-label="Kurangi durasi sewa">−</button>
+                                <span class="text-xs font-bold text-[#111111] min-w-[20px] text-center">
+                                    <?= (int) $item['durasi_hari'] ?>h
+                                </span>
+                                <button type="button"
+                                        data-ubah-durasi-item="1"
+                                        data-id="<?= (int) $item['id_barang'] ?>"
+                                        data-hari-sekarang="<?= (int) $item['durasi_hari'] ?>"
+                                        class="btn-sekunder px-1.5 py-0.5 text-xs font-bold"
+                                        aria-label="Tambah durasi sewa">+</button>
                             </div>
 
                             <div class="text-right">
@@ -269,9 +242,7 @@ $bisaCheckout = (!empty($daftarItemKeranjang) && !$adaItemTidakTersedia);
                         <?php if (!$item['tersedia']): ?>
                             <div class="mt-1.5">
                                 <span class="badge badge-habis">
-                                    <?= (int) $item['sisa_stok'] > 0
-                                        ? 'Stok tersisa hanya ' . (int) $item['sisa_stok'] . ' unit'
-                                        : 'Tidak tersedia pada durasi ini' ?>
+                                    Unit tidak tersedia pada durasi ini
                                 </span>
                             </div>
                         <?php endif; ?>

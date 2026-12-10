@@ -10,14 +10,14 @@ if (defined('_DENDA_LOADED')) return;
 define('_DENDA_LOADED', true);
 
 /**
- * Menghitung pratinjau keterlambatan dan denda untuk suatu transaksi.
+ * Menghitung pratinjau keterlambatan dan denda untuk suatu transaksi [REVISI v2].
  * Logika identik dengan sp_proses_pengembalian(p_id_transaksi, p_waktu_kembali):
- *   - telat_jam = max(0, (waktu_kembali - waktu_rencana_kembali) dalam jam)
- *   - pilih 1 aturan denda dengan telat_jam > batas_min_jam
- *     dan (batas_max_jam IS NULL atau telat_jam <= batas_max_jam)
- *     diurutkan berdasarkan batas_min_jam DESC
- *   - jenis_denda = 'nominal_tetap' -> nilai_denda
- *   - jenis_denda = 'sewa_harian'   -> nilai_denda + SUM(harga_satuan * jumlah) dari detail_transaksi
+ *   - telat_jam = max(0, (waktu_kembali - tanggal_waktu_rencana_kembali) dalam jam)
+ *   - pilih 1 aturan denda dengan telat_jam > batas_minimal_jam
+ *     dan (batas_maksimal_jam IS NULL atau telat_jam <= batas_maksimal_jam)
+ *     diurutkan berdasarkan batas_minimal_jam DESC
+ *   - jenis_denda = 'nominal_tetap' -> nominal_denda
+ *   - jenis_denda = 'sewa_harian'   -> nominal_denda + SUM(harga_sewa_per_hari) dari detail_transaksi
  *
  * @param PDO      $pdo           Koneksi PDO PostgreSQL aktif
  * @param int      $id_transaksi  ID transaksi yang dihitung
@@ -38,26 +38,26 @@ function hitung_denda_preview(PDO $pdo, int $id_transaksi, DateTime $waktu_kemba
 {
     $waktuStr = $waktu_kembali->format('Y-m-d H:i:s');
 
-    // 1. Ambil waktu_rencana_kembali, selisih jam presisi NUMERIC PostgreSQL,
-    //    serta total subtotal sewa dan total harga_satuan barang.
+    // 1. Ambil tanggal_waktu_rencana_kembali, selisih jam presisi NUMERIC PostgreSQL,
+    //    serta total subtotal_sewa dan total harga_sewa_per_hari barang.
     $sqlTrx = <<<'SQL'
         SELECT t.id_transaksi,
-               t.waktu_rencana_kembali,
+               t.tanggal_waktu_rencana_kembali,
                GREATEST(
                    0,
-                   EXTRACT(EPOCH FROM (:waktu_kembali::timestamp - t.waktu_rencana_kembali))::NUMERIC / 3600
+                   EXTRACT(EPOCH FROM (:waktu_kembali::timestamp - t.tanggal_waktu_rencana_kembali))::NUMERIC / 3600
                ) AS telat_jam,
                COALESCE((
-                   SELECT SUM(dt.subtotal)
+                   SELECT SUM(dt.subtotal_sewa)
                      FROM detail_transaksi dt
                     WHERE dt.id_transaksi = t.id_transaksi
                ), 0) AS subtotal_sewa,
                COALESCE((
-                   SELECT SUM(dt.harga_satuan * dt.jumlah)
+                   SELECT SUM(dt.harga_sewa_per_hari)
                      FROM detail_transaksi dt
                     WHERE dt.id_transaksi = t.id_transaksi
                ), 0) AS total_harga_satuan,
-                t.biaya_kerusakan
+               t.total_biaya_kerusakan
           FROM transaksi t
          WHERE t.id_transaksi = :id_transaksi
     SQL;
@@ -82,14 +82,14 @@ function hitung_denda_preview(PDO $pdo, int $id_transaksi, DateTime $waktu_kemba
     $sqlAturan = <<<'SQL'
         SELECT id_denda,
                jenis_denda,
-               batas_min_jam,
-               batas_max_jam,
-               nilai_denda,
+               batas_minimal_jam,
+               batas_maksimal_jam,
+               nominal_denda,
                keterangan
           FROM denda d
-         WHERE :telat_jam::NUMERIC > d.batas_min_jam
-           AND (d.batas_max_jam IS NULL OR :telat_jam::NUMERIC <= d.batas_max_jam)
-         ORDER BY d.batas_min_jam DESC
+         WHERE :telat_jam::NUMERIC > d.batas_minimal_jam
+           AND (d.batas_maksimal_jam IS NULL OR :telat_jam::NUMERIC <= d.batas_maksimal_jam)
+         ORDER BY d.batas_minimal_jam DESC
          LIMIT 1
     SQL;
 
@@ -108,14 +108,14 @@ function hitung_denda_preview(PDO $pdo, int $id_transaksi, DateTime $waktu_kemba
         $keterangan = (string) ($aturan['keterangan'] ?? '');
 
         if ($jenisDenda === 'nominal_tetap') {
-            $nominal = (float) $aturan['nilai_denda'];
+            $nominal = (float) $aturan['nominal_denda'];
         } else {
-            // sewa_harian = denda dasar (nilai_denda) + jumlah (harga_satuan x jumlah) semua barang pada transaksi
-            $nominal = (float) $aturan['nilai_denda'] + $totalHargaSatuan;
+            // sewa_harian = denda dasar (nominal_denda) + SUM(harga_sewa_per_hari) semua unit barang pada transaksi
+            $nominal = (float) $aturan['nominal_denda'] + $totalHargaSatuan;
         }
     }
 
-    $totalAkhir = $subtotalSewa + $nominal + (float) $trx['biaya_kerusakan'];
+    $totalAkhir = $subtotalSewa + $nominal + (float) $trx['total_biaya_kerusakan'];
 
     return [
         'telat_jam'          => $telatJamFloat,

@@ -29,7 +29,7 @@ if (isset($_GET['ajax_preview'])) {
 
         $hasil = hitung_denda_preview($pdo, $idAjax, $dt);
 
-        $stmtBayar = $pdo->prepare('SELECT COALESCE(jumlah_dibayar, 0) FROM transaksi WHERE id_transaksi = :id');
+        $stmtBayar = $pdo->prepare('SELECT COALESCE(total_dibayar, 0) FROM transaksi WHERE id_transaksi = :id');
         $stmtBayar->execute([':id' => $idAjax]);
         $jumlahDibayarAjax = (float) $stmtBayar->fetchColumn();
         $sisaTagihanAjax   = max(0.0, (float) $hasil['total_akhir'] - $jumlahDibayarAjax);
@@ -92,20 +92,28 @@ if ($id_transaksi !== null) {
     $stmtTrx = $pdo->prepare(<<<'SQL'
         SELECT t.*,
                p.nama_penyewa,
-               p.no_telepon,
+               p.nomor_telepon,
                a.nama_lengkap AS nama_admin,
                d.jenis_denda AS denda_jenis_db,
-               d.batas_min_jam AS denda_min_db,
-               d.batas_max_jam AS denda_max_db,
+               d.batas_minimal_jam AS denda_min_db,
+               d.batas_maksimal_jam AS denda_max_db,
                d.keterangan AS denda_ket_db,
+               COALESCE(pb.metode_pembayaran, '-') AS metode_pembayaran,
                GREATEST(
                    0,
-                   EXTRACT(EPOCH FROM (COALESCE(t.waktu_aktual_kembali, CURRENT_TIMESTAMP) - t.waktu_rencana_kembali))::NUMERIC / 3600
+                   EXTRACT(EPOCH FROM (COALESCE(t.tanggal_waktu_aktual_kembali, CURRENT_TIMESTAMP) - t.tanggal_waktu_rencana_kembali))::NUMERIC / 3600
                ) AS telat_jam_aktual
           FROM transaksi t
           JOIN penyewa p ON p.id_penyewa = t.id_penyewa
           LEFT JOIN admin a ON a.id_admin = t.id_admin
           LEFT JOIN denda d ON d.id_denda = t.id_denda
+          LEFT JOIN LATERAL (
+              SELECT metode_pembayaran
+                FROM pembayaran
+               WHERE id_transaksi = t.id_transaksi
+               ORDER BY id_pembayaran ASC
+               LIMIT 1
+          ) pb ON TRUE
          WHERE t.id_transaksi = :id
     SQL);
     $stmtTrx->execute([':id' => $id_transaksi]);
@@ -116,51 +124,51 @@ if ($id_transaksi !== null) {
         redirect('pengembalian/kembali.php');
     }
 
-    // Hanya izinkan status 'disewa', kecuali jika dalam mode hasil ($mode_hasil && waktu_aktual_kembali sudah tercatat)
-    if ($trx['status_transaksi'] !== 'disewa' && !($mode_hasil && ($trx['status_transaksi'] === 'selesai' || !empty($trx['waktu_aktual_kembali'])))) {
+    // Hanya izinkan status 'disewa', kecuali jika dalam mode hasil ($mode_hasil && tanggal_waktu_aktual_kembali sudah tercatat)
+    if ($trx['status_transaksi'] !== 'disewa' && !($mode_hasil && ($trx['status_transaksi'] === 'selesai' || !empty($trx['tanggal_waktu_aktual_kembali'])))) {
         flash_set('error', 'Hanya transaksi berstatus disewa yang dapat diproses pengembaliannya (status saat ini: ' . $trx['status_transaksi'] . ').');
         redirect('pengembalian/kembali.php');
     }
 
-    // Ambil daftar barang pada transaksi beserta status pengembalian masing-masing
+    // Ambil daftar unit barang pada transaksi beserta status pengembalian masing-masing
     $stmtItems = $pdo->prepare(<<<'SQL'
         SELECT dt.id_barang,
-               dt.jumlah,
-               dt.harga_satuan,
-               dt.subtotal,
-               dt.lama_hari,
-               dt.waktu_rencana_kembali,
-               dt.waktu_aktual_kembali,
-               dt.status_item,
-               dt.nominal_denda AS denda_item,
-               dt.kondisi_akhir,
+               dt.harga_sewa_per_hari,
+               dt.subtotal_sewa,
+               dt.durasi_sewa_hari,
+               dt.tanggal_waktu_rencana_kembali,
+               dt.tanggal_waktu_aktual_kembali,
+               dt.status_pengembalian,
+               dt.nominal_denda_keterlambatan AS denda_item,
+               dt.kondisi_saat_kembali,
+               b.kode_barang,
                b.nama_barang,
                k.nama_kategori
           FROM detail_transaksi dt
           JOIN barang b ON b.id_barang = dt.id_barang
           JOIN kategori k ON k.id_kategori = b.id_kategori
          WHERE dt.id_transaksi = :id
-         ORDER BY dt.waktu_rencana_kembali ASC, b.nama_barang ASC
+         ORDER BY dt.tanggal_waktu_rencana_kembali ASC, b.nama_barang ASC
     SQL);
     $stmtItems->execute([':id' => $id_transaksi]);
     $items = $stmtItems->fetchAll(PDO::FETCH_ASSOC);
 
-    // Hitung berapa item yang belum kembali
+    // Hitung berapa unit yang belum kembali
     $jumlahBelumKembali = 0;
     foreach ($items as $it) {
-        if (($it['status_item'] ?? 'disewa') !== 'kembali') {
+        if (($it['status_pengembalian'] ?? 'disewa') !== 'dikembalikan') {
             $jumlahBelumKembali++;
         }
     }
-    $sudahDicatatKembaliSemua = ($jumlahBelumKembali === 0 && !empty($trx['waktu_aktual_kembali']));
+    $sudahDicatatKembaliSemua = ($jumlahBelumKembali === 0 && !empty($trx['tanggal_waktu_aktual_kembali']));
 
     // Ambil daftar jaminan sebagai pengingat
     $stmtJam = $pdo->prepare(<<<'SQL'
         SELECT id_jaminan,
                jenis_jaminan,
-               no_identitas,
+               nomor_identitas,
                status_jaminan,
-               catatan
+               catatan_jaminan
           FROM jaminan
          WHERE id_transaksi = :id
          ORDER BY id_jaminan ASC
@@ -180,26 +188,26 @@ if ($id_transaksi === null) {
     $stmtDisewa = $pdo->query(<<<'SQL'
         SELECT r.id_transaksi,
                r.nama_penyewa,
-               r.no_telepon,
-               r.waktu_rencana_kembali,
+               r.nomor_telepon,
+               r.tanggal_waktu_rencana_kembali,
                r.level_baris AS level_reminder,
                r.mendekati_batas,
                r.jam_terlambat,
-               t.waktu_mulai_sewa,
-               t.waktu_aktual_kembali,
+               t.tanggal_waktu_rencana_ambil,
+               t.tanggal_waktu_aktual_kembali,
                t.status_pembayaran,
                t.total_tagihan,
-               t.jumlah_dibayar,
+               t.total_dibayar,
                STRING_AGG(b.nama_barang, ', ' ORDER BY b.nama_barang) AS daftar_barang
           FROM v_dasbor_admin r
           JOIN transaksi t ON t.id_transaksi = r.id_transaksi
           LEFT JOIN detail_transaksi dt ON dt.id_transaksi = r.id_transaksi
           LEFT JOIN barang b ON b.id_barang = dt.id_barang
          WHERE r.status_transaksi = 'disewa'
-         GROUP BY r.id_transaksi, r.nama_penyewa, r.no_telepon,
-                  r.waktu_rencana_kembali, r.level_baris, r.mendekati_batas, r.jam_terlambat,
-                  t.waktu_mulai_sewa, t.waktu_aktual_kembali, t.status_pembayaran, t.total_tagihan, t.jumlah_dibayar
-         ORDER BY r.waktu_rencana_kembali ASC
+         GROUP BY r.id_transaksi, r.nama_penyewa, r.nomor_telepon,
+                  r.tanggal_waktu_rencana_kembali, r.level_baris, r.mendekati_batas, r.jam_terlambat,
+                  t.tanggal_waktu_rencana_ambil, t.tanggal_waktu_aktual_kembali, t.status_pembayaran, t.total_tagihan, t.total_dibayar
+         ORDER BY r.tanggal_waktu_rencana_kembali ASC
     SQL);
     $daftar_disewa = $stmtDisewa->fetchAll(PDO::FETCH_ASSOC);
 }
@@ -219,7 +227,7 @@ require_once __DIR__ . '/../includes/header_admin.php';
             <?php endif; ?>
         </div>
         <h1 class="text-2xl font-bold text-[#111111] tracking-tight">
-            <?php if ($trx && $mode_hasil && !empty($trx['waktu_aktual_kembali'])): ?>
+            <?php if ($trx && $mode_hasil && !empty($trx['tanggal_waktu_aktual_kembali'])): ?>
                 Rincian Final Pengembalian #SR-<?= e(str_pad((string) $trx['id_transaksi'], 4, '0', STR_PAD_LEFT)) ?>
             <?php elseif ($trx): ?>
                 Proses Pengembalian #SR-<?= e(str_pad((string) $trx['id_transaksi'], 4, '0', STR_PAD_LEFT)) ?>
@@ -326,13 +334,13 @@ require_once __DIR__ . '/../includes/header_admin.php';
                                     #SR-<?= e(str_pad((string) $baris['id_transaksi'], 4, '0', STR_PAD_LEFT)) ?>
                                 </td>
                                 <td class="font-semibold text-gray-900"><?= e($baris['nama_penyewa']) ?></td>
-                                <td class="text-gray-600 whitespace-nowrap"><?= e($baris['no_telepon']) ?></td>
+                                <td class="text-gray-600 whitespace-nowrap"><?= e($baris['nomor_telepon']) ?></td>
                                 <td class="max-w-xs truncate" title="<?= e($baris['daftar_barang'] ?? '-') ?>">
                                     <?= e($baris['daftar_barang'] ?? '-') ?>
                                 </td>
-                                <td class="whitespace-nowrap font-medium"><?= e(format_tanggal($baris['waktu_rencana_kembali'])) ?></td>
+                                <td class="whitespace-nowrap font-medium"><?= e(format_tanggal($baris['tanggal_waktu_rencana_kembali'])) ?></td>
                                 <td class="whitespace-nowrap">
-                                    <?php if (!empty($baris['waktu_aktual_kembali']) && ($baris['status_pembayaran'] ?? '') !== 'lunas'): ?>
+                                    <?php if (!empty($baris['tanggal_waktu_aktual_kembali']) && ($baris['status_pembayaran'] ?? '') !== 'lunas'): ?>
                                         <span class="badge badge-merah">
                                             Menunggu Pelunasan Denda
                                         </span>
@@ -360,18 +368,18 @@ require_once __DIR__ . '/../includes/header_admin.php';
         <?php endif; ?>
     </div>
 
-<?php elseif (($mode_hasil || $sudahDicatatKembaliSemua) && !empty($trx['waktu_aktual_kembali'])): ?>
+<?php elseif (($mode_hasil || $sudahDicatatKembaliSemua) && !empty($trx['tanggal_waktu_aktual_kembali'])): ?>
     <!-- ══════════════════════════════════════════════════════════════════════
          MODE RINCIAN DENDA FINAL & PENYELESAIAN (DIBACA LANGSUNG DARI DATABASE)
          ═══════════════════════════════════════════════════════════════════ -->
     <?php
     $subtotalSewaDb = 0.0;
     foreach ($items as $it) {
-        $subtotalSewaDb += (float) $it['subtotal'];
+        $subtotalSewaDb += (float) $it['subtotal_sewa'];
     }
-    $nominalDendaDb    = (float) $trx['nominal_denda'];
+    $nominalDendaDb    = (float) $trx['total_denda_keterlambatan'];
     $totalAkhirDb      = (float) $trx['total_tagihan'];
-    $jumlahDibayarDb   = (float) $trx['jumlah_dibayar'];
+    $jumlahDibayarDb   = (float) $trx['total_dibayar'];
     $sisaTagihanDb     = max(0.0, $totalAkhirDb - $jumlahDibayarDb);
     $telatAktual       = (float) $trx['telat_jam_aktual'];
     $transaksiSelesai  = ($trx['status_transaksi'] === 'selesai');
@@ -443,11 +451,11 @@ require_once __DIR__ . '/../includes/header_admin.php';
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 my-6">
             <div class="p-4 rounded-2xl bg-gray-50 border border-gray-100">
                 <div class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Batas Rencana Kembali</div>
-                <div class="text-sm font-bold text-gray-900 mt-1"><?= e(format_tanggal($trx['waktu_rencana_kembali'])) ?></div>
+                <div class="text-sm font-bold text-gray-900 mt-1"><?= e(format_tanggal($trx['tanggal_waktu_rencana_kembali'])) ?></div>
             </div>
             <div class="p-4 rounded-2xl bg-gray-50 border border-gray-100">
                 <div class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">Waktu Aktual Kembali</div>
-                <div class="text-sm font-bold text-[#111111] mt-1"><?= e(format_tanggal($trx['waktu_aktual_kembali'])) ?></div>
+                <div class="text-sm font-bold text-[#111111] mt-1"><?= e(format_tanggal($trx['tanggal_waktu_aktual_kembali'])) ?></div>
                 <div class="text-[11px] text-gray-500 mt-0.5">
                     Keterlambatan: <strong><?= e(number_format($telatAktual, 2, ',', '.')) ?> jam</strong>
                 </div>
@@ -547,9 +555,9 @@ require_once __DIR__ . '/../includes/header_admin.php';
                 <?php foreach ($jaminan as $jam): ?>
                     <div class="p-3.5 rounded-xl bg-gray-50 border border-gray-200/80 flex items-center justify-between">
                         <div>
-                            <div class="text-xs font-bold text-[#111111]"><?= e($jam['jenis_jaminan']) ?> — <?= e($jam['no_identitas']) ?></div>
-                            <?php if (!empty($jam['catatan'])): ?>
-                                <div class="text-[11px] text-gray-500"><?= e($jam['catatan']) ?></div>
+                            <div class="text-xs font-bold text-[#111111]"><?= e($jam['jenis_jaminan']) ?> — <?= e($jam['nomor_identitas']) ?></div>
+                            <?php if (!empty($jam['catatan_jaminan'])): ?>
+                                <div class="text-[11px] text-gray-500"><?= e($jam['catatan_jaminan']) ?></div>
                             <?php endif; ?>
                         </div>
                         <span class="badge <?= $jam['status_jaminan'] === 'dikembalikan' ? 'badge-selesai' : 'badge-menunggu' ?>">
@@ -586,25 +594,25 @@ require_once __DIR__ . '/../includes/header_admin.php';
                     <div class="p-3.5 rounded-xl bg-gray-50 border border-gray-100">
                         <div class="text-gray-400 font-medium mb-1">Nama Penyewa & Kontak</div>
                         <div class="font-bold text-gray-900 text-sm"><?= e($trx['nama_penyewa']) ?></div>
-                        <div class="text-gray-600 mt-0.5"><?= e($trx['no_telepon']) ?></div>
+                        <div class="text-gray-600 mt-0.5"><?= e($trx['nomor_telepon']) ?></div>
                     </div>
 
                     <div class="p-3.5 rounded-xl bg-gray-50 border border-gray-100">
                         <div class="text-gray-400 font-medium mb-1">Pembayaran & Petugas</div>
                         <div class="font-bold text-gray-900 text-sm uppercase">
-                            <?= e($trx['jenis_pembayaran']) ?> (<?= e($trx['status_pembayaran'] === 'lunas' ? 'Lunas' : ucfirst(str_replace('_', ' ', (string) $trx['status_pembayaran']))) ?>)
+                            <?= e($trx['metode_pembayaran']) ?> (<?= e($trx['status_pembayaran'] === 'lunas' ? 'Lunas' : ucfirst(str_replace('_', ' ', (string) $trx['status_pembayaran']))) ?>)
                         </div>
                         <div class="text-gray-600 mt-0.5">Admin: <?= e($trx['nama_admin'] ?? '-') ?></div>
                     </div>
 
                     <div class="p-3.5 rounded-xl bg-gray-50 border border-gray-100">
                         <div class="text-gray-400 font-medium mb-1">Waktu Mulai Sewa</div>
-                        <div class="font-bold text-gray-900 text-sm"><?= e(format_tanggal($trx['waktu_mulai_sewa'])) ?> WIB</div>
+                        <div class="font-bold text-gray-900 text-sm"><?= e(format_tanggal($trx['tanggal_waktu_aktual_ambil'] ?? $trx['tanggal_waktu_rencana_ambil'])) ?> WIB</div>
                     </div>
 
                     <div class="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/80">
                         <div class="text-amber-700 font-semibold mb-1">Batas Rencana Kembali</div>
-                        <div class="font-bold text-[#111111] text-sm"><?= e(format_tanggal($trx['waktu_rencana_kembali'])) ?> WIB</div>
+                        <div class="font-bold text-[#111111] text-sm"><?= e(format_tanggal($trx['tanggal_waktu_rencana_kembali'])) ?> WIB</div>
                     </div>
                 </div>
 
@@ -613,29 +621,32 @@ require_once __DIR__ . '/../includes/header_admin.php';
                     <div class="flex items-center justify-between mb-2.5">
                         <h3 class="text-xs font-bold uppercase tracking-wider text-gray-500 m-0">Unit Barang &amp; Status Pengembalian</h3>
                         <span class="text-xs font-bold <?= $jumlahBelumKembali > 0 ? 'text-amber-600' : 'text-emerald-600' ?>">
-                            <?= $jumlahBelumKembali > 0 ? $jumlahBelumKembali . ' barang belum kembali' : 'Semua barang sudah kembali' ?>
+                            <?= $jumlahBelumKembali > 0 ? $jumlahBelumKembali . ' unit belum kembali' : 'Semua unit sudah kembali' ?>
                         </span>
                     </div>
 
                     <div class="space-y-3">
                         <?php foreach ($items as $item): ?>
                             <?php 
-                            $isKembali = ($item['status_item'] ?? 'disewa') === 'kembali';
-                            $rencanaItem = !empty($item['waktu_rencana_kembali']) ? new DateTime($item['waktu_rencana_kembali']) : new DateTime($trx['waktu_rencana_kembali']);
+                            $isKembali   = ($item['status_pengembalian'] ?? 'disewa') === 'dikembalikan';
+                            $rencanaItem = !empty($item['tanggal_waktu_rencana_kembali'])
+                                ? new DateTime($item['tanggal_waktu_rencana_kembali'])
+                                : new DateTime($trx['tanggal_waktu_rencana_kembali']);
                             ?>
                             <div class="p-3.5 rounded-xl border <?= $isKembali ? 'bg-emerald-50/50 border-emerald-200' : 'bg-gray-50 border-gray-200' ?> flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                 <div>
-                                    <div class="flex items-center gap-2">
+                                    <div class="flex flex-wrap items-center gap-2">
                                         <span class="font-bold text-sm text-[#111111]"><?= e($item['nama_barang']) ?></span>
-                                        <span class="text-xs text-gray-500">(<?= (int) $item['jumlah'] ?> unit · <?= (int) ($item['lama_hari'] ?? 1) ?> hari)</span>
+                                        <span class="font-mono text-[11px] text-gray-500">[<?= e($item['kode_barang']) ?>]</span>
+                                        <span class="text-xs text-gray-500">(<?= (int) ($item['durasi_sewa_hari'] ?? 1) ?> hari)</span>
                                         <span class="badge <?= $isKembali ? 'badge-selesai' : 'badge-disewa' ?>">
                                             <?= $isKembali ? 'Sudah Kembali' : 'Sedang Disewa' ?>
                                         </span>
                                     </div>
                                     <div class="text-xs text-gray-600 mt-1">
                                         Jatuh tempo: <strong class="text-[#111111]"><?= e(format_tanggal($rencanaItem->format('Y-m-d H:i:s'))) ?> WIB</strong>
-                                        <?php if ($isKembali && !empty($item['waktu_aktual_kembali'])): ?>
-                                            · Kembali pada: <strong class="text-emerald-700"><?= e(format_tanggal($item['waktu_aktual_kembali'])) ?> WIB</strong>
+                                        <?php if ($isKembali && !empty($item['tanggal_waktu_aktual_kembali'])): ?>
+                                            · Kembali pada: <strong class="text-emerald-700"><?= e(format_tanggal($item['tanggal_waktu_aktual_kembali'])) ?> WIB</strong>
                                             <?php if ((float) ($item['denda_item'] ?? 0) > 0): ?>
                                                 <span class="text-rose-600 font-semibold">(Denda: <?= e(format_rupiah($item['denda_item'])) ?>)</span>
                                             <?php endif; ?>
@@ -698,10 +709,10 @@ require_once __DIR__ . '/../includes/header_admin.php';
                                     </span>
                                     <div>
                                         <div class="text-xs font-bold text-[#111111]">
-                                            <?= e($jam['jenis_jaminan']) ?> — <span class="font-mono"><?= e($jam['no_identitas']) ?></span>
+                                            <?= e($jam['jenis_jaminan']) ?> — <span class="font-mono"><?= e($jam['nomor_identitas']) ?></span>
                                         </div>
-                                        <?php if (!empty($jam['catatan'])): ?>
-                                            <div class="text-[11px] text-gray-500 mt-0.5">Catatan: <?= e($jam['catatan']) ?></div>
+                                        <?php if (!empty($jam['catatan_jaminan'])): ?>
+                                            <div class="text-[11px] text-gray-500 mt-0.5">Catatan: <?= e($jam['catatan_jaminan']) ?></div>
                                         <?php endif; ?>
                                     </div>
                                 </div>
@@ -740,7 +751,7 @@ require_once __DIR__ . '/../includes/header_admin.php';
                            required
                            class="form-input font-medium">
                     <div class="flex items-center justify-between mt-1.5 text-[11px] text-gray-500">
-                        <span>Batas kembali: <strong><?= e(format_tanggal($trx['waktu_rencana_kembali'])) ?></strong></span>
+                        <span>Batas kembali: <strong><?= e(format_tanggal($trx['tanggal_waktu_rencana_kembali'])) ?></strong></span>
                         <button type="button"
                                 id="btn-waktu-sekarang"
                                 class="text-[#111111] font-semibold underline hover:opacity-75 cursor-pointer">
@@ -815,7 +826,7 @@ require_once __DIR__ . '/../includes/header_admin.php';
                         </div>
 
                         <?php
-                        $jumlahDibayarAwal = (float) ($trx['jumlah_dibayar'] ?? 0);
+                        $jumlahDibayarAwal = (float) ($trx['total_dibayar'] ?? 0);
                         $sisaTagihanAwal   = max(0.0, (float) ($preview['total_akhir'] ?? $trx['total_tagihan']) - $jumlahDibayarAwal);
                         ?>
                         <div class="flex items-center justify-between text-xs pt-1">

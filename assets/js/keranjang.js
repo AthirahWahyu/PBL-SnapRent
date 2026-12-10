@@ -401,40 +401,6 @@
   }
 
   /**
-   * Ubah jumlah unit barang di dalam keranjang sesuai sisa stok.
-   */
-  async function ubahJumlahUnit(idBarang, jumlahBaru, tombol = null) {
-    const id = parseInt(idBarang, 10);
-    const qty = parseInt(jumlahBaru, 10);
-    if (!id || id <= 0 || Number.isNaN(qty) || !window.SnapRent) return;
-
-    if (tombol) tombol.disabled = true;
-
-    const url = window.SnapRent.baseUrl("keranjang/proses_tambah.php");
-    const res = await window.SnapRent.fetchJson(url, {
-      method: "POST",
-      data: {
-        aksi: "ubah_jumlah",
-        id_barang: id,
-        jumlah: qty,
-      },
-    });
-
-    if (tombol) tombol.disabled = false;
-
-    if (!res || res.status !== "ok" || !res.data) {
-      window.SnapRent.toast(
-        (res && res.message) || "Gagal mengubah jumlah unit.",
-        "error",
-      );
-      return;
-    }
-
-    window.SnapRent.perbaruiBadgeKeranjang(res.data.jumlah_item);
-    await muatIsiKeranjang();
-  }
-
-  /**
    * Pasang listener delegasi klik untuk keranjang & pop-up detail.
    */
   function initKeranjang() {
@@ -507,19 +473,6 @@
             10,
           ) || 0;
         ubahDurasiItem(idBrg, hariSekarang + delta, btnDurasiItem);
-        return;
-      }
-      // Tombol +/- jumlah unit barang di dalam keranjang
-      const btnQty = ev.target.closest("[data-ubah-qty]");
-      if (btnQty) {
-        ev.preventDefault();
-        if (btnQty.disabled) return;
-        const idBrg = btnQty.getAttribute("data-id");
-        const qtySekarang =
-          parseInt(btnQty.getAttribute("data-qty-sekarang") || "1", 10) || 1;
-        const delta =
-          parseInt(btnQty.getAttribute("data-ubah-qty") || "0", 10) || 0;
-        ubahJumlahUnit(idBrg, qtySekarang + delta, btnQty);
         return;
       }
 

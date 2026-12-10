@@ -56,11 +56,11 @@ if ($username === '' || $password === '') {
 }
 
 try {
-    $stmt = $pdo->prepare('SELECT id_admin, username, password, nama_lengkap FROM admin WHERE username = :username LIMIT 1');
+    $stmt = $pdo->prepare('SELECT id_admin, username, password_hash, nama_lengkap FROM admin WHERE username = :username LIMIT 1');
     $stmt->execute([':username' => $username]);
     $admin = $stmt->fetch();
 
-    if ($admin && password_verify($password, $admin['password'])) {
+    if ($admin && password_verify($password, $admin['password_hash'])) {
         // Reset catatan kegagalan login
         unset($_SESSION['login_attempts'], $_SESSION['login_blocked_until']);
 

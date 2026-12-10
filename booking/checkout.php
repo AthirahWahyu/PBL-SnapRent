@@ -4,6 +4,7 @@ require_once __DIR__ . '/../includes/helpers.php';
 require_once __DIR__ . '/../includes/csrf.php';
 require_once __DIR__ . '/../includes/koneksi.php';
 require_once __DIR__ . '/../includes/ketersediaan.php';
+require_once __DIR__ . '/../includes/syarat_ketentuan.php';
 
 $modeCheckout = trim((string) ($_GET['mode'] ?? ''));
 $isDirect = ($modeCheckout === 'direct' && !empty($_SESSION['checkout_langsung']));
@@ -12,7 +13,7 @@ if ($isDirect) {
     // ── MODE DIRECT (BUY NOW DARI KATALOG) ──
     $directData   = $_SESSION['checkout_langsung'];
     $idDirect     = (int) ($directData['id_barang'] ?? 0);
-    $itemsSession = [$idDirect => ['jumlah' => 1, 'hari' => (int) ($directData['hari'] ?? 1)]];
+    $itemsSession = [$idDirect => ['hari' => (int) ($directData['hari'] ?? 1)]];
     $tanggalMulai = (string) ($directData['tanggal_mulai'] ?? date('Y-m-d'));
 } else {
     // ── MODE KERANJANG (REGULAR) ──
@@ -61,10 +62,10 @@ if (empty($idsBarang)) {
 $placeholders = implode(',', array_fill(0, count($idsBarang), '?'));
 $stmt = $pdo->prepare("
     SELECT b.id_barang,
+           b.kode_barang,
            b.nama_barang,
-           b.foto_barang,
+           b.path_foto_barang,
            b.harga_sewa_per_hari,
-           b.stok,
            b.status_barang,
            k.nama_kategori,
            k.syarat_jaminan
@@ -93,7 +94,6 @@ foreach ($idsBarang as $idBrg) {
         continue;
     }
     $brg        = $mapDb[$idBrg];
-    $jumlahUnit = max(1, (int) ($itemsSession[$idBrg]['jumlah'] ?? 1));
     $durasiItem = max(1, (int) ($itemsSession[$idBrg]['hari'] ?? 1));
     if ($durasiItem > $maksDurasiHari) {
         $maksDurasiHari = $durasiItem;
@@ -101,40 +101,40 @@ foreach ($idsBarang as $idBrg) {
 
     $dtSelesaiItem  = $dtMulai->modify('+' . $durasiItem . ' days');
     $selesaiItemSql = $dtSelesaiItem->format('Y-m-d H:i:s');
-    $sisaStok       = ambil_sisa_stok($pdo, $idBrg, $mulaiSql, $selesaiItemSql);
+    $tersedia       = ($brg['status_barang'] === 'aktif') && cek_unit_tersedia($pdo, $idBrg, $mulaiSql, $selesaiItemSql);
 
-    if ($brg['status_barang'] !== 'aktif' || $sisaStok < $jumlahUnit) {
+    if (!$tersedia) {
         flash_set(
             'error',
-            'Barang "' . $brg['nama_barang'] . '" tidak tersedia pada jadwal yang dipilih.'
+            'Unit "' . $brg['nama_barang'] . '" (' . $brg['kode_barang'] . ') tidak tersedia pada jadwal yang dipilih.'
         );
         redirect('index.php');
     }
 
     $hargaSatuan     = (float) $brg['harga_sewa_per_hari'];
-    $subtotal        = $hargaSatuan * $jumlahUnit * $durasiItem;
+    $subtotal        = $hargaSatuan * $durasiItem;
     $totalPerkiraan += $subtotal;
-    $totalUnit      += $jumlahUnit;
+    $totalUnit      += 1;
 
     if (!empty($brg['syarat_jaminan'])) {
         $syaratJaminanUnik[$brg['syarat_jaminan']] = $brg['syarat_jaminan'];
     }
 
-    $fotoRel      = resolusi_foto_barang($brg['foto_barang'] ?? null, $brg['nama_barang'] ?? null, $pdo, $idBrg);
+    $fotoRel      = resolusi_foto_barang($brg['path_foto_barang'] ?? null, $brg['nama_barang'] ?? null, $pdo, $idBrg);
     $adaFotoFisik = ($fotoRel !== '');
     $urlFoto      = $adaFotoFisik ? base_url($fotoRel) : '';
 
     $daftarBarangCheckout[] = [
-        'id_barang'        => $idBrg,
-        'nama_barang'      => $brg['nama_barang'],
-        'nama_kategori'    => $brg['nama_kategori'],
-        'jumlah'           => $jumlahUnit,
-        'durasi_hari'      => $durasiItem,
-        'rencana_kembali'  => $dtSelesaiItem->format('d/m/Y'),
-        'harga_satuan'     => $hargaSatuan,
-        'subtotal'         => $subtotal,
-        'ada_foto'         => $adaFotoFisik,
-        'url_foto'         => $urlFoto,
+        'id_barang'       => $idBrg,
+        'kode_barang'     => $brg['kode_barang'],
+        'nama_barang'     => $brg['nama_barang'],
+        'nama_kategori'   => $brg['nama_kategori'],
+        'durasi_hari'     => $durasiItem,
+        'rencana_kembali' => $dtSelesaiItem->format('d/m/Y'),
+        'harga_satuan'    => $hargaSatuan,
+        'subtotal'        => $subtotal,
+        'ada_foto'        => $adaFotoFisik,
+        'url_foto'        => $urlFoto,
     ];
 }
 
@@ -164,17 +164,20 @@ $teksSyaratJaminan = !empty($syaratJaminanUnik)
     ? implode('; ', $syaratJaminanUnik)
     : '1 KTP asli + 2 kartu identitas pendukung';
 
+// Ambil daftar Syarat & Ketentuan aktif dari database (tabel syarat_ketentuan)
+$daftarSyaratKetentuan = ambil_syarat_ketentuan_aktif($pdo);
+
 // Ambil nilai form lama bila sebelumnya gagal validasi
 $formLama = $_SESSION['_checkout_old'] ?? [];
 unset($_SESSION['_checkout_old']);
 
 $oldNama   = (string) ($formLama['nama_penyewa'] ?? '');
-$oldTelp   = (string) ($formLama['no_telepon'] ?? '');
-$oldMetode = (string) ($formLama['jenis_pembayaran'] ?? 'transfer');
+$oldTelp   = (string) ($formLama['nomor_telepon'] ?? '');
+$oldMetode = (string) ($formLama['metode_pembayaran'] ?? 'transfer');
 if ($oldMetode !== 'qris') {
     $oldMetode = 'transfer';
 }
-$oldSkema  = (string) ($formLama['skema_pembayaran'] ?? 'lunas');
+$oldSkema  = (string) ($formLama['jenis_pembayaran'] ?? 'lunas_awal');
 $estimasiDp = round($totalPerkiraan * 0.5);
 
 $judul_halaman = 'Checkout & Pembayaran';
@@ -242,12 +245,12 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
 
                 <div>
-                    <label for="no_telepon" class="form-label">
+                    <label for="nomor_telepon" class="form-label">
                         Nomor WhatsApp / Telepon <span class="text-red-600">*</span>
                     </label>
                     <input type="tel"
-                           id="no_telepon"
-                           name="no_telepon"
+                           id="nomor_telepon"
+                           name="nomor_telepon"
                            value="<?= e($oldTelp) ?>"
                            placeholder="Contoh: 081234567890"
                            autocomplete="tel"
@@ -266,8 +269,8 @@ require_once __DIR__ . '/../includes/header.php';
                 <div class="flex flex-wrap items-center gap-3 mt-1.5" role="radiogroup" aria-label="Skema Pembayaran">
                     <label class="pilihan-skema-pill">
                         <input type="radio"
-                               name="skema_pembayaran"
-                               value="lunas"
+                               name="jenis_pembayaran"
+                               value="lunas_awal"
                                class="sr-only"
                                <?= $oldSkema !== 'dp_50' ? 'checked' : '' ?>>
                         <span>LUNAS (100%)</span>
@@ -275,7 +278,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <span class="text-xs text-gray-500">atau</span>
                     <label class="pilihan-skema-pill">
                         <input type="radio"
-                               name="skema_pembayaran"
+                               name="jenis_pembayaran"
                                value="dp_50"
                                class="sr-only"
                                <?= $oldSkema === 'dp_50' ? 'checked' : '' ?>>
@@ -322,13 +325,13 @@ require_once __DIR__ . '/../includes/header.php';
 
                         <div class="item-keranjang__info">
                             <div class="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
-                                <?= e($item['nama_kategori']) ?>
+                                <?= e($item['nama_kategori']) ?> · <span class="font-mono"><?= e($item['kode_barang']) ?></span>
                             </div>
                             <div class="font-bold text-sm text-[#111111]">
                                 <?= e($item['nama_barang']) ?>
                             </div>
                             <div class="text-xs text-gray-600 mt-0.5">
-                                <?= e(format_rupiah($item['harga_satuan'])) ?> / Hari × <?= (int) $item['jumlah'] ?> unit × <?= (int) $item['durasi_hari'] ?> hari
+                                <?= e(format_rupiah($item['harga_satuan'])) ?> / Hari × <?= (int) $item['durasi_hari'] ?> hari
                                 <span class="text-[11px] text-gray-500 block">Jadwal kembali: <?= e($item['rencana_kembali']) ?></span>
                             </div>
                         </div>
@@ -382,7 +385,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <!-- Transfer Bank -->
                 <label class="pilihan-radio-kartu <?= $oldMetode === 'transfer' ? 'pilihan-radio-kartu--aktif' : '' ?>">
                     <input type="radio"
-                           name="jenis_pembayaran"
+                           name="metode_pembayaran"
                            value="transfer"
                            class="mt-1 accent-[#111111]"
                            <?= $oldMetode === 'transfer' ? 'checked' : '' ?>>
@@ -402,7 +405,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <!-- QRIS -->
                 <label class="pilihan-radio-kartu <?= $oldMetode === 'qris' ? 'pilihan-radio-kartu--aktif' : '' ?>">
                     <input type="radio"
-                           name="jenis_pembayaran"
+                           name="metode_pembayaran"
                            value="qris"
                            class="mt-1 accent-[#111111]"
                            <?= $oldMetode === 'qris' ? 'checked' : '' ?>>
@@ -514,39 +517,46 @@ require_once __DIR__ . '/../includes/header.php';
         </section>
 
         <!-- ══════════════════════════════════════════════════════════════════
-             4. SYARAT & KETENTUAN + TOMBOL SUBMIT
+             4. SYARAT & KETENTUAN (DINAMIS DARI TABEL syarat_ketentuan) + SUBMIT
              ═══════════════════════════════════════════════════════════════ -->
         <section class="checkout-section-card space-y-4" aria-labelledby="judulSyarat">
-            <h2 id="judulSyarat" class="text-lg font-bold text-[#111111] m-0">Syarat &amp; Ketentuan</h2>
+            <div class="flex items-start justify-between gap-3">
+                <div class="flex items-start gap-3.5">
+                    <span class="checkout-step-badge" aria-hidden="true">4</span>
+                    <div>
+                        <h2 id="judulSyarat" class="text-lg font-bold text-[#111111] m-0">Syarat &amp; Ketentuan</h2>
+                        <p class="text-xs text-gray-500 mt-0.5 m-0">
+                            Harap baca dan pahami seluruh ketentuan penyewaan berikut sebelum melanjutkan pesanan.
+                        </p>
+                    </div>
+                </div>
+            </div>
 
             <div class="text-xs text-gray-700 space-y-2.5 leading-relaxed">
-                <div>
-                    <strong class="text-[#111111]">• Jaminan Identitas Fisik</strong><br>
-                    Penyewa wajib menyerahkan <strong><?= e($teksSyaratJaminan) ?></strong> (sesuai nama pemesan) saat pengambilan barang di lokasi toko.
-                </div>
-                <div>
-                    <strong class="text-[#111111]">• Pengembalian &amp; Denda Progresif</strong><br>
-                    - Toleransi keterlambatan maksimal 1 jam dari jadwal pengembalian.<br>
-                    - Keterlambatan lebih dari 1 sampai 3 jam dikenakan denda tetap sebesar Rp 50.000.<br>
-                    - Keterlambatan lebih dari 3 jam dikenakan denda Rp 50.000 ditambah sewa baru 1 hari penuh sesuai harga barang yang disewa.
-                </div>
-                <div>
-                    <strong class="text-[#111111]">• Kondisi &amp; Tanggung Jawab Barang</strong><br>
-                    - Penyewa dan admin wajib melakukan pengecekan fungsi serta kondisi fisik alat bersama-sama saat serah terima.<br>
-                    - Segala bentuk kerusakan fisik atau kehilangan unit/aksesoris selama masa sewa menjadi tanggung jawab penuh penyewa untuk biaya perbaikan/penggantian.
-                </div>
-                <div>
-                    <strong class="text-[#111111]">• Penggunaan Barang &amp; Verifikasi</strong><br>
-                    - Unit kamera dan aksesori yang disewa dilarang dipindahtangankan atau disewakan kembali kepada pihak ketiga.<br>
-                    - Pesanan dianggap sah setelah Admin memverifikasi pesanan dan pembayaran Anda.
-                </div>
+                <?php if (!empty($daftarSyaratKetentuan)): ?>
+                    <?php foreach ($daftarSyaratKetentuan as $idxSyarat => $syaratItem): ?>
+                        <div class="p-3 rounded-xl bg-gray-50/80 border border-gray-200/70">
+                            <strong class="text-[#111111] block mb-0.5">
+                                <?= (int) ($idxSyarat + 1) ?>. <?= e($syaratItem['judul_syarat']) ?>
+                            </strong>
+                            <div class="text-gray-700"><?= nl2br(e($syaratItem['isi_syarat'])) ?></div>
+                        </div>
+                    <?php endforeach; ?>
+                <?php else: ?>
+                    <div class="p-3 rounded-xl bg-gray-50/80 border border-gray-200/70">
+                        <strong class="text-[#111111] block mb-0.5">• Ketentuan Umum Penyewaan</strong>
+                        <div class="text-gray-700">
+                            Penyewa wajib menyerahkan <strong><?= e($teksSyaratJaminan) ?></strong> saat pengambilan alat serta mematuhi jadwal pengembalian dan ketentuan yang berlaku di SnapRent.
+                        </div>
+                    </div>
+                <?php endif; ?>
             </div>
 
             <div class="pt-2 border-t border-gray-200 space-y-4">
                 <label class="flex items-start gap-2.5 cursor-pointer text-xs text-gray-800 font-medium">
                     <input type="checkbox"
-                           id="setuju_syarat"
-                           name="setuju_syarat"
+                           id="setuju_syarat_ketentuan"
+                           name="setuju_syarat_ketentuan"
                            value="1"
                            checked
                            required
