@@ -1,6 +1,6 @@
 # SnapRent — Sistem Informasi Penyewaan Kamera & Peralatan Visual
 
-**SnapRent** adalah aplikasi web penyewaan kamera, lensa, audio, lighting, dan peralatan fotografi/videografi berbasis **PHP (PDO)** dan **PostgreSQL** dengan arsitektur database **Revisi v2** (inventaris per unit fisik & tabel pembayaran terpisah).
+**SnapRent** adalah aplikasi web penyewaan kamera, lensa, audio, lighting, dan peralatan fotografi/videografi berbasis **PHP (PDO)** dan **PostgreSQL**
 
 ---
 
@@ -33,7 +33,7 @@
 
 ---
 
-## Arsitektur Database (Revisi v2)
+## Arsitektur Database
 
 Skema database berada di folder `sql/` dan terdiri dari **10 tabel utama**:
 
@@ -61,16 +61,19 @@ Skema database berada di folder `sql/` dan terdiri dari **10 tabel utama**:
 
 ```text
 .
+├── .env.example               # Template konfigurasi environment (DB & APP_URL)
 ├── index.php                  # Halaman utama / katalog pelanggan
 ├── tentang.php                # Profil & informasi toko
-├── bantuan.php                # Pusat bantuan & FAQ (denda dinamis dari DB)
+├── bantuan.php                # Pusat bantuan, FAQ (denda dinamis), & Syarat & Ketentuan (dari DB)
+├── README.md                  # Dokumentasi utama proyek
+├── Keterangan_ folder.md      # Panduan struktur kode & pembagian peran folder
 ├── assets/                    # CSS & JavaScript (pelanggan & admin)
 ├── auth/                      # Login, proses login (rate-limit), logout admin
 ├── barang/                    # CRUD inventaris per unit fisik
 ├── booking/                   # Detail produk, checkout, proses checkout, bukti pesanan
 ├── config/                    # Konfigurasi profil toko (pengaturan_toko.json)
 ├── dashboard/                 # Dasbor admin & endpoint auto-refresh JSON
-├── includes/                  # Koneksi PDO, auth, CSRF, helper, ketersediaan, denda, upload, WA
+├── includes/                  # Koneksi PDO, auth, CSRF, helper, ketersediaan, denda, syarat_ketentuan, upload, WA
 ├── keranjang/                 # Endpoint session keranjang belanja (AJAX)
 ├── laporan/                   # Laporan pendapatan bulanan & halaman cetak
 ├── pengaturan/                # Ubah password admin & informasi profil toko
@@ -78,7 +81,7 @@ Skema database berada di folder `sql/` dan terdiri dari **10 tabel utama**:
 ├── riwayat/                   # Lacak riwayat pemesanan pelanggan via nomor WA
 ├── sql/
 │   ├── schema/                # 01_create_tables, 02_constraints_indexes, 03_views_functions_triggers
-│   ├── seed/                  # 00_admin, 01_kategori, 02_barang (173 unit), 03_denda
+│   ├── seeds/                 # 00_admin, 01_kategori, 02_barang (173 unit), 03_denda
 │   └── migration/             # pengembalianPerItem.sql, dendaProgresif50kPlusSewa.sql, syaratKetentuan.sql
 ├── syarat_ketentuan/          # CRUD syarat & ketentuan penyewaan (admin)
 ├── transaksi/                 # Daftar transaksi, detail, verifikasi status, input 3 jaminan
@@ -95,31 +98,31 @@ Skema database berada di folder `sql/` dan terdiri dari **10 tabel utama**:
 - Web server lokal (**Laragon** / **Apache**) atau PHP Built-in Server
 
 ### 2. Buat & Import Database PostgreSQL
-Buat database baru bernama `snaprent_v2`, lalu jalankan seluruh skrip SQL **secara berurutan**:
+Buat database baru bernama `snaprent`, lalu jalankan seluruh skrip SQL **secara berurutan**:
 
 ```bash
-createdb -U postgres snaprent_v2
+createdb -U postgres snaprent
 
 # 1. Schema, Constraint, Index, Trigger, View, Function & Stored Procedure
-psql -U postgres -d snaprent_v2 -f sql/schema/01_create_tables.sql
-psql -U postgres -d snaprent_v2 -f sql/schema/02_constraints_indexes.sql
-psql -U postgres -d snaprent_v2 -f sql/schema/03_views_functions_triggers.sql
+psql -U postgres -d snaprent -f sql/schema/01_create_tables.sql
+psql -U postgres -d snaprent -f sql/schema/02_constraints_indexes.sql
+psql -U postgres -d snaprent -f sql/schema/03_views_functions_triggers.sql
 
 # 2. Seed Data Awal (Admin, 19 Kategori, 173 Unit Barang, Aturan Denda)
-psql -U postgres -d snaprent_v2 -f sql/seed/00_admin.sql
-psql -U postgres -d snaprent_v2 -f sql/seed/01_kategori.sql
-psql -U postgres -d snaprent_v2 -f sql/seed/02_barang.sql
-psql -U postgres -d snaprent_v2 -f sql/seed/03_denda.sql
+psql -U postgres -d snaprent -f sql/seeds/00_admin.sql
+psql -U postgres -d snaprent -f sql/seeds/01_kategori.sql
+psql -U postgres -d snaprent -f sql/seeds/02_barang.sql
+psql -U postgres -d snaprent -f sql/seeds/03_denda.sql
 
 # 3. Migration Fitur Pengembalian Per Unit, Denda Progresif & Syarat Ketentuan
-psql -U postgres -d snaprent_v2 -f sql/migration/pengembalianPerItem.sql
-psql -U postgres -d snaprent_v2 -f sql/migration/dendaProgresif50kPlusSewa.sql
-psql -U postgres -d snaprent_v2 -f sql/migration/syaratKetentuan.sql
+psql -U postgres -d snaprent -f sql/migration/pengembalianPerItem.sql
+psql -U postgres -d snaprent -f sql/migration/dendaProgresif50kPlusSewa.sql
+psql -U postgres -d snaprent -f sql/migration/syaratKetentuan.sql
 ```
 
 ### 3. Konfigurasi Koneksi & Environment
-1. Sesuaikan kredensial PostgreSQL (`$host`, `$port`, `$dbname`, `$user`, `$password`) di `includes/koneksi.php` (default menggunakan database `snaprent_v2`).
-2. *(Opsional)* Salin `.env.example` menjadi `.env` lalu atur `APP_URL` sesuai URL lokal Anda (misalnya `APP_URL=http://localhost:8000`).
+1. Salin `.env.example` menjadi `.env`, lalu atur kredensial PostgreSQL (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`) dan `APP_URL` sesuai lingkungan Anda (misalnya `APP_URL=http://localhost:8000`).
+2. Jika nilai di `.env` dibiarkan kosong, `includes/koneksi.php` otomatis menggunakan konfigurasi lokal default (database `snaprent`).
 
 ### 4. Jalankan Aplikasi
 Menggunakan PHP Built-in Server dari direktori root proyek:
@@ -133,7 +136,7 @@ Buka di browser:
 - **Panel Admin**: `http://localhost:8000/auth/login.php`
 
 ### 5. Akun Default Admin
-Sesuai `sql/seed/00_admin.sql`:
+Sesuai `sql/seeds/00_admin.sql`:
 - **Username**: `admin`
 - **Password**: `admin`
 
