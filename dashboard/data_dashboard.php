@@ -28,8 +28,8 @@ if (!defined('_DATA_DASHBOARD_LOADED')) {
         return (float) $pdo->query("
             SELECT COALESCE(SUM(total_tagihan), 0)
             FROM transaksi
-            WHERE (status_transaksi = 'selesai' AND DATE(waktu_aktual_kembali) = CURRENT_DATE)
-               OR (status_pembayaran = 'lunas' AND DATE(waktu_pemesanan) = CURRENT_DATE)
+            WHERE (status_transaksi = 'selesai' AND DATE(tanggal_waktu_aktual_kembali) = CURRENT_DATE)
+               OR (status_pembayaran = 'lunas' AND DATE(tanggal_waktu_pemesanan) = CURRENT_DATE)
         ")->fetchColumn();
     }
 
@@ -41,7 +41,7 @@ if (!defined('_DATA_DASHBOARD_LOADED')) {
                 SELECT id_penyewa
                 FROM transaksi
                 GROUP BY id_penyewa
-                HAVING MIN(DATE(waktu_pemesanan)) = CURRENT_DATE
+                HAVING MIN(DATE(tanggal_waktu_pemesanan)) = CURRENT_DATE
             ) AS pelanggan_hari_ini
         ")->fetchColumn();
     }
@@ -50,9 +50,9 @@ if (!defined('_DATA_DASHBOARD_LOADED')) {
     function db_hitung_rincian_hari_ini(PDO $pdo, string $tab = 'semua'): int
     {
         $whereSql = match ($tab) {
-            'kembali' => "WHERE (t.status_transaksi = 'disewa' AND (t.waktu_rencana_kembali::DATE <= CURRENT_DATE))",
-            'pesanan' => "WHERE DATE(t.waktu_pemesanan) = CURRENT_DATE",
-            default   => "WHERE (DATE(t.waktu_pemesanan) = CURRENT_DATE OR (t.status_transaksi = 'disewa' AND t.waktu_rencana_kembali::DATE <= CURRENT_DATE))",
+            'kembali' => "WHERE (t.status_transaksi = 'disewa' AND (t.tanggal_waktu_rencana_kembali::DATE <= CURRENT_DATE))",
+            'pesanan' => "WHERE DATE(t.tanggal_waktu_pemesanan) = CURRENT_DATE",
+            default   => "WHERE (DATE(t.tanggal_waktu_pemesanan) = CURRENT_DATE OR (t.status_transaksi = 'disewa' AND t.tanggal_waktu_rencana_kembali::DATE <= CURRENT_DATE))",
         };
 
         return (int) $pdo->query("
@@ -68,14 +68,14 @@ if (!defined('_DATA_DASHBOARD_LOADED')) {
         $row = $pdo->query("
             SELECT
                 COUNT(*) FILTER (
-                    WHERE DATE(t.waktu_pemesanan) = CURRENT_DATE
-                       OR (t.status_transaksi = 'disewa' AND t.waktu_rencana_kembali::DATE <= CURRENT_DATE)
+                    WHERE DATE(t.tanggal_waktu_pemesanan) = CURRENT_DATE
+                       OR (t.status_transaksi = 'disewa' AND t.tanggal_waktu_rencana_kembali::DATE <= CURRENT_DATE)
                 ) AS semua,
                 COUNT(*) FILTER (
-                    WHERE DATE(t.waktu_pemesanan) = CURRENT_DATE
+                    WHERE DATE(t.tanggal_waktu_pemesanan) = CURRENT_DATE
                 ) AS pesanan,
                 COUNT(*) FILTER (
-                    WHERE t.status_transaksi = 'disewa' AND t.waktu_rencana_kembali::DATE <= CURRENT_DATE
+                    WHERE t.status_transaksi = 'disewa' AND t.tanggal_waktu_rencana_kembali::DATE <= CURRENT_DATE
                 ) AS kembali
             FROM transaksi t
         ")->fetch(PDO::FETCH_ASSOC);
@@ -91,31 +91,32 @@ if (!defined('_DATA_DASHBOARD_LOADED')) {
     function db_rincian_hari_ini(PDO $pdo, int $limit = 10, int $offset = 0, string $tab = 'semua'): array
     {
         $whereSql = match ($tab) {
-            'kembali' => "WHERE (t.status_transaksi = 'disewa' AND (t.waktu_rencana_kembali::DATE <= CURRENT_DATE))",
-            'pesanan' => "WHERE DATE(t.waktu_pemesanan) = CURRENT_DATE",
-            default   => "WHERE (DATE(t.waktu_pemesanan) = CURRENT_DATE OR (t.status_transaksi = 'disewa' AND t.waktu_rencana_kembali::DATE <= CURRENT_DATE))",
+            'kembali' => "WHERE (t.status_transaksi = 'disewa' AND (t.tanggal_waktu_rencana_kembali::DATE <= CURRENT_DATE))",
+            'pesanan' => "WHERE DATE(t.tanggal_waktu_pemesanan) = CURRENT_DATE",
+            default   => "WHERE (DATE(t.tanggal_waktu_pemesanan) = CURRENT_DATE OR (t.status_transaksi = 'disewa' AND t.tanggal_waktu_rencana_kembali::DATE <= CURRENT_DATE))",
         };
 
         $stmt = $pdo->prepare("
             SELECT
                 t.id_transaksi,
                 p.nama_penyewa,
-                p.no_telepon,
-                t.waktu_pemesanan,
-                t.waktu_mulai_sewa,
-                t.waktu_rencana_kembali,
-                t.waktu_aktual_kembali,
+                p.nomor_telepon,
+                t.tanggal_waktu_pemesanan,
+                t.tanggal_waktu_rencana_ambil,
+                t.tanggal_waktu_aktual_ambil,
+                t.tanggal_waktu_rencana_kembali,
+                t.tanggal_waktu_aktual_kembali,
                 t.status_transaksi,
                 t.status_pembayaran,
                 t.total_tagihan,
                 v.level_reminder,
                 COALESCE(v.mendekati_batas, FALSE) AS mendekati_batas,
                 COALESCE(v.jam_terlambat, 0) AS jam_terlambat,
-                (t.status_transaksi = 'disewa' AND t.waktu_rencana_kembali::DATE <= CURRENT_DATE) AS is_wajib_kembali,
+                (t.status_transaksi = 'disewa' AND t.tanggal_waktu_rencana_kembali::DATE <= CURRENT_DATE) AS is_wajib_kembali,
                 (
                     t.status_transaksi = 'disewa'
-                    AND t.waktu_aktual_kembali IS NULL
-                    AND CURRENT_TIMESTAMP >= (t.waktu_rencana_kembali - INTERVAL '6 hours')
+                    AND t.tanggal_waktu_aktual_kembali IS NULL
+                    AND CURRENT_TIMESTAMP >= (t.tanggal_waktu_rencana_kembali - INTERVAL '6 hours')
                 ) AS perlu_reminder_wa,
                 COALESCE(
                     (
@@ -131,9 +132,9 @@ if (!defined('_DATA_DASHBOARD_LOADED')) {
             LEFT JOIN v_reminder_pengembalian v ON v.id_transaksi = t.id_transaksi
             {$whereSql}
             ORDER BY 
-                CASE WHEN t.status_transaksi = 'disewa' AND t.waktu_rencana_kembali::DATE <= CURRENT_DATE THEN 0 ELSE 1 END ASC,
-                t.waktu_rencana_kembali ASC,
-                t.waktu_pemesanan DESC
+                CASE WHEN t.status_transaksi = 'disewa' AND t.tanggal_waktu_rencana_kembali::DATE <= CURRENT_DATE THEN 0 ELSE 1 END ASC,
+                t.tanggal_waktu_rencana_kembali ASC,
+                t.tanggal_waktu_pemesanan DESC
             LIMIT :limit OFFSET :offset
         ");
         $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
@@ -149,7 +150,7 @@ if (!defined('_DATA_DASHBOARD_LOADED')) {
             return false;
         }
 
-        return !empty($r['perlu_reminder_wa']) || !empty($r['waktu_aktual_kembali']);
+        return !empty($r['perlu_reminder_wa']) || !empty($r['tanggal_waktu_aktual_kembali']);
     }
 
     /**
@@ -160,22 +161,22 @@ if (!defined('_DATA_DASHBOARD_LOADED')) {
     {
         $rowsPendapatan = $pdo->query("
             SELECT
-                TO_CHAR(DATE_TRUNC('month', waktu_aktual_kembali), 'YYYY-MM') AS ym,
+                TO_CHAR(DATE_TRUNC('month', tanggal_waktu_aktual_kembali), 'YYYY-MM') AS ym,
                 COALESCE(SUM(total_tagihan), 0) AS total
             FROM transaksi
             WHERE status_transaksi = 'selesai'
-              AND waktu_aktual_kembali >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '11 months'
+              AND tanggal_waktu_aktual_kembali >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '11 months'
             GROUP BY 1
             ORDER BY 1
         ")->fetchAll(PDO::FETCH_ASSOC);
 
         $rowsTransaksi = $pdo->query("
             SELECT
-                TO_CHAR(DATE_TRUNC('month', waktu_pemesanan), 'YYYY-MM') AS ym,
+                TO_CHAR(DATE_TRUNC('month', tanggal_waktu_pemesanan), 'YYYY-MM') AS ym,
                 COUNT(*) AS jumlah
             FROM transaksi
             WHERE status_transaksi <> 'dibatalkan'
-              AND waktu_pemesanan >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '11 months'
+              AND tanggal_waktu_pemesanan >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '11 months'
             GROUP BY 1
             ORDER BY 1
         ")->fetchAll(PDO::FETCH_ASSOC);
@@ -254,21 +255,21 @@ if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) 
                 : '';
 
             $list_hari_ini[] = [
-                'no'                    => $idx + 1,
-                'id_transaksi'          => $idTrans,
-                'kode_transaksi'        => sprintf('#SR-%04d', $idTrans),
-                'daftar_barang'         => $r['daftar_barang'],
-                'nama_penyewa'          => $r['nama_penyewa'],
-                'no_telepon'            => $r['no_telepon'],
-                'waktu_mulai_sewa'      => format_tanggal($r['waktu_mulai_sewa']),
-                'waktu_rencana_kembali' => format_tanggal($r['waktu_rencana_kembali']),
-                'status_transaksi'      => $st,
-                'level_reminder'        => $r['level_reminder'],
-                'mendekati_batas'       => !empty($r['mendekati_batas']),
-                'is_wajib_kembali'      => $isKembali,
-                'url_wa_reminder'       => $urlWaReminder,
-                'url_detail'            => base_url('transaksi/detail.php?id=' . $idTrans . '&ref=dashboard'),
-                'url_kembali'           => db_boleh_tombol_kembali($r)
+                'no'                            => $idx + 1,
+                'id_transaksi'                  => $idTrans,
+                'kode_transaksi'                => sprintf('#SR-%04d', $idTrans),
+                'daftar_barang'                 => $r['daftar_barang'],
+                'nama_penyewa'                  => $r['nama_penyewa'],
+                'nomor_telepon'                 => $r['nomor_telepon'],
+                'tanggal_waktu_rencana_ambil'   => format_tanggal($r['tanggal_waktu_rencana_ambil']),
+                'tanggal_waktu_rencana_kembali' => format_tanggal($r['tanggal_waktu_rencana_kembali']),
+                'status_transaksi'              => $st,
+                'level_reminder'                => $r['level_reminder'],
+                'mendekati_batas'               => !empty($r['mendekati_batas']),
+                'is_wajib_kembali'              => $isKembali,
+                'url_wa_reminder'               => $urlWaReminder,
+                'url_detail'                    => base_url('transaksi/detail.php?id=' . $idTrans . '&ref=dashboard'),
+                'url_kembali'                   => db_boleh_tombol_kembali($r)
                     ? base_url('pengembalian/kembali.php?id=' . $idTrans . '&ref=dashboard')
                     : '',
             ];

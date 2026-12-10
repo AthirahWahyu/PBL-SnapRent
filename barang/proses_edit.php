@@ -23,11 +23,11 @@ csrf_verifikasi();
 
 $idBarang     = ambil_int('id_barang', 'post');
 $idKategori   = ambil_int('id_kategori', 'post');
-$namaBarang   = trim($_POST['nama_barang'] ?? '');
-$hargaRaw     = trim($_POST['harga_sewa_per_hari'] ?? '');
-$stok         = ambil_int('stok', 'post') ?? 1;
-$kondisiFisik = trim($_POST['kondisi_fisik'] ?? '');
-$statusBarang = trim($_POST['status_barang'] ?? '');
+$kodeBarang   = strtoupper(trim((string) ($_POST['kode_barang'] ?? '')));
+$namaBarang   = trim((string) ($_POST['nama_barang'] ?? ''));
+$hargaRaw     = trim((string) ($_POST['harga_sewa_per_hari'] ?? ''));
+$kondisiFisik = trim((string) ($_POST['kondisi_fisik'] ?? ''));
+$statusBarang = trim((string) ($_POST['status_barang'] ?? ''));
 
 if ($idBarang === null) {
     flash_set('error', 'ID barang tidak valid.');
@@ -37,6 +37,11 @@ if ($idBarang === null) {
 $urlEdit = 'barang/edit.php?id=' . $idBarang;
 
 // ── 1. Validasi sisi server ──────────────────────────────────────────────────
+if ($kodeBarang === '' || mb_strlen($kodeBarang) > 30) {
+    flash_set('error', 'Kode unit barang wajib diisi (maksimal 30 karakter).');
+    redirect($urlEdit);
+}
+
 if ($namaBarang === '' || mb_strlen($namaBarang) > 100) {
     flash_set('error', 'Nama barang wajib diisi (maksimal 100 karakter).');
     redirect($urlEdit);
@@ -47,11 +52,6 @@ if ($hargaRaw === '' || !is_numeric($hargaRaw) || (float) $hargaRaw < 0) {
     redirect($urlEdit);
 }
 $hargaSewa = round((float) $hargaRaw, 2);
-
-if ($stok < 0) {
-    flash_set('error', 'Stok barang minimal 0.');
-    redirect($urlEdit);
-}
 
 $statusValid = ['aktif', 'rusak', 'maintenance', 'nonaktif'];
 if (!in_array($statusBarang, $statusValid, true)) {
@@ -74,7 +74,7 @@ $fotoBaru = null;
 
 try {
     // Pastikan barang ada
-    $stmtLama = $pdo->prepare('SELECT id_barang, foto_barang FROM barang WHERE id_barang = :id LIMIT 1');
+    $stmtLama = $pdo->prepare('SELECT id_barang, path_foto_barang FROM barang WHERE id_barang = :id LIMIT 1');
     $stmtLama->execute([':id' => $idBarang]);
     $barangLama = $stmtLama->fetch();
 
@@ -91,7 +91,7 @@ try {
         redirect($urlEdit);
     }
 
-    $fotoLama  = trim((string) ($barangLama['foto_barang'] ?? ''));
+    $fotoLama  = trim((string) ($barangLama['path_foto_barang'] ?? ''));
     $fotoAkhir = ($fotoLama !== '') ? $fotoLama : null;
 
     // ── 2. Bila ada unggahan foto baru, simpan lewat includes/upload.php ─────
@@ -105,21 +105,21 @@ try {
     $stmtUpd = $pdo->prepare('
         UPDATE barang
            SET id_kategori         = :id_kategori,
+               kode_barang         = :kode_barang,
                nama_barang         = :nama_barang,
-               foto_barang         = :foto_barang,
+               path_foto_barang    = :path_foto_barang,
                kondisi_fisik       = :kondisi_fisik,
                harga_sewa_per_hari = :harga_sewa_per_hari,
-               stok                = :stok,
                status_barang       = :status_barang
          WHERE id_barang = :id_barang
     ');
     $stmtUpd->execute([
         ':id_kategori'         => $idKategori,
+        ':kode_barang'         => $kodeBarang,
         ':nama_barang'         => $namaBarang,
-        ':foto_barang'         => $fotoAkhir,
+        ':path_foto_barang'    => $fotoAkhir,
         ':kondisi_fisik'       => $kondisiDb,
         ':harga_sewa_per_hari' => $hargaSewa,
-        ':stok'                => $stok,
         ':status_barang'       => $statusBarang,
         ':id_barang'           => $idBarang,
     ]);
@@ -132,7 +132,7 @@ try {
         }
     }
 
-    flash_set('sukses', 'Perubahan data barang "' . $namaBarang . '" berhasil disimpan.');
+    flash_set('sukses', 'Perubahan data unit "' . $namaBarang . '" (' . $kodeBarang . ') berhasil disimpan.');
     redirect('barang/list.php');
 } catch (RuntimeException $e) {
     flash_set('error', $e->getMessage());
@@ -144,6 +144,10 @@ try {
         if (is_file($pathBaru)) @unlink($pathBaru);
     }
     error_log('[SnapRent] Error barang/proses_edit.php: ' . $e->getMessage());
-    flash_set('error', 'Gagal memperbarui data barang di database. Silakan coba lagi.');
+    if ($e->getCode() === '23505') {
+        flash_set('error', 'Kode unit barang "' . $kodeBarang . '" sudah dipakai oleh unit lain.');
+    } else {
+        flash_set('error', 'Gagal memperbarui data barang di database. Silakan coba lagi.');
+    }
     redirect($urlEdit);
 }

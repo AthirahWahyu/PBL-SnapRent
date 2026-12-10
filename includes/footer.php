@@ -48,6 +48,8 @@ $tokoFooter = ambil_pengaturan_toko();
                     <a href="<?= e(base_url('tentang.php')) ?>" class="hover:text-[#111111] hover:underline">Tentang Kami</a>
                     <span aria-hidden="true">·</span>
                     <a href="<?= e(base_url('bantuan.php')) ?>" class="hover:text-[#111111] hover:underline">Pusat Bantuan</a>
+                    <span aria-hidden="true">·</span>
+                    <a href="<?= e(base_url('bantuan.php#syarat-ketentuan')) ?>" class="hover:text-[#111111] hover:underline">Syarat &amp; Ketentuan</a>
                 </div>
             </div>
         </div>

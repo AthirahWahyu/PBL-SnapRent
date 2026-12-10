@@ -21,16 +21,16 @@ if ($idTransaksi === null) {
 $urlDetail = 'transaksi/detail.php?id=' . $idTransaksi . '#panelJaminanFisik';
 
 $jenisArr   = $_POST['jenis_jaminan'] ?? [];
-$nomorArr   = $_POST['no_identitas'] ?? [];
-$catatanArr = $_POST['catatan'] ?? [];
+$nomorArr   = $_POST['nomor_identitas'] ?? ($_POST['no_identitas'] ?? []);
+$catatanArr = $_POST['catatan_jaminan'] ?? ($_POST['catatan'] ?? []);
 
 if (!is_array($jenisArr) || !is_array($nomorArr) || count($nomorArr) < 3) {
     flash_set('error', 'Jaminan wajib terdiri dari 3 kartu identitas (1 KTP + 2 kartu pendukung).');
     redirect($urlDetail);
 }
 
-$jenisValid = ['KTP', 'SIM', 'KTM', 'STNK', 'Paspor', 'Kartu Pelajar', 'Lainnya'];
-$barisBersih = [];
+$jenisValid    = ['KTP', 'SIM', 'KTM', 'STNK', 'Paspor', 'Kartu Pelajar', 'Lainnya'];
+$barisBersih   = [];
 $kombinasiUnik = [];
 
 for ($i = 0; $i < 3; $i++) {
@@ -40,6 +40,12 @@ for ($i = 0; $i < 3; $i++) {
 
     if (!in_array($jenis, $jenisValid, true)) {
         flash_set('error', 'Jenis jaminan pada kartu ke-' . ($i + 1) . ' tidak valid.');
+        redirect($urlDetail);
+    }
+
+    // Indeks unik uq_jaminan_satu_ktp membatasi maksimal 1 KTP per transaksi
+    if ($i > 0 && $jenis === 'KTP') {
+        flash_set('error', 'Kartu pendukung ke-' . ($i + 1) . ' tidak boleh KTP (maksimal 1 KTP per transaksi).');
         redirect($urlDetail);
     }
 
@@ -53,7 +59,7 @@ for ($i = 0; $i < 3; $i++) {
         redirect($urlDetail);
     }
 
-    // Cek duplikasi pasangan (jenis_jaminan, no_identitas) sesuai UNIQUE (id_transaksi, jenis_jaminan, no_identitas)
+    // Cek duplikasi pasangan (jenis_jaminan, nomor_identitas) sesuai UNIQUE (id_transaksi, jenis_jaminan, nomor_identitas)
     $kunciUnik = mb_strtoupper($jenis . '|' . $nomor);
     if (isset($kombinasiUnik[$kunciUnik])) {
         flash_set('error', 'Kartu jaminan ' . $jenis . ' dengan nomor "' . $nomor . '" tidak boleh diinput ganda.');
@@ -62,9 +68,9 @@ for ($i = 0; $i < 3; $i++) {
     $kombinasiUnik[$kunciUnik] = true;
 
     $barisBersih[] = [
-        'jenis_jaminan' => $jenis,
-        'no_identitas'  => $nomor,
-        'catatan'       => ($catatan !== '') ? $catatan : null,
+        'jenis_jaminan'   => $jenis,
+        'nomor_identitas' => $nomor,
+        'catatan_jaminan' => ($catatan !== '') ? $catatan : null,
     ];
 }
 
@@ -93,16 +99,16 @@ try {
     $stmtDel->execute([':id' => $idTransaksi]);
 
     $stmtIns = $pdo->prepare("
-        INSERT INTO jaminan (id_transaksi, jenis_jaminan, no_identitas, status_jaminan, catatan)
-        VALUES (:id_transaksi, :jenis_jaminan, :no_identitas, 'ditahan', :catatan)
+        INSERT INTO jaminan (id_transaksi, jenis_jaminan, nomor_identitas, status_jaminan, catatan_jaminan)
+        VALUES (:id_transaksi, :jenis_jaminan, :nomor_identitas, 'ditahan', :catatan_jaminan)
     ");
 
     foreach ($barisBersih as $item) {
         $stmtIns->execute([
-            ':id_transaksi'  => $idTransaksi,
-            ':jenis_jaminan' => $item['jenis_jaminan'],
-            ':no_identitas'  => $item['no_identitas'],
-            ':catatan'       => $item['catatan'],
+            ':id_transaksi'    => $idTransaksi,
+            ':jenis_jaminan'   => $item['jenis_jaminan'],
+            ':nomor_identitas' => $item['nomor_identitas'],
+            ':catatan_jaminan' => $item['catatan_jaminan'],
         ]);
     }
 

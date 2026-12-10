@@ -28,14 +28,14 @@ require_once __DIR__ . '/../includes/header_admin.php';
 <div class="card-admin mb-6">
     <form action="<?= e(base_url('barang/list.php')) ?>" method="GET" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
 
-        <!-- Pencarian Nama -->
+        <!-- Pencarian Nama / Kode Unit -->
         <div class="lg:col-span-5">
-            <label for="q" class="form-label">Cari Nama Barang</label>
+            <label for="q" class="form-label">Cari Nama / Kode Unit Barang</label>
             <input type="text"
                    id="q"
                    name="q"
                    value="<?= e($cari) ?>"
-                   placeholder="Contoh: Sony A7, Canon, Godox..."
+                   placeholder="Contoh: Sony A7, Canon, MRS-001-01..."
                    class="form-input">
         </div>
 
@@ -107,10 +107,11 @@ require_once __DIR__ . '/../includes/header_admin.php';
                     </tr>
                 <?php else: ?>
                     <?php foreach ($daftarBarang as $idx => $b):
-                        $nomor     = $offset + $idx + 1;
-                        $idBarang  = (int) $b['id_barang'];
-                        $foto      = resolusi_foto_barang($b['foto_barang'] ?? null, $b['nama_barang'] ?? null, $pdo, $idBarang);
-                        $adaFoto   = ($foto !== '');
+                        $nomor      = $offset + $idx + 1;
+                        $idBarang   = (int) $b['id_barang'];
+                        $foto       = resolusi_foto_barang($b['path_foto_barang'] ?? null, $b['nama_barang'] ?? null, $pdo, $idBarang);
+                        $adaFoto    = ($foto !== '');
+                        $statusLive = (string) ($b['status_live'] ?? $b['status_barang']);
 
                         $badgeKelas = match ($b['status_barang']) {
                             'aktif'       => 'badge-aktif',
@@ -143,14 +144,14 @@ require_once __DIR__ . '/../includes/header_admin.php';
                             <?php endif; ?>
                         </td>
 
-                        <!-- Nama Barang + Kondisi Fisik -->
+                        <!-- Nama Barang + Kode Unit & Kondisi Fisik -->
                         <td>
                             <div class="font-semibold text-gray-900">
                                 <?= e($b['nama_barang']) ?>
                             </div>
                             <div class="text-[11px] text-gray-400 font-mono">
-                                ID #<?= e((string) $idBarang) ?>
-                                · Stok: <?= e((string) ($b['stok'] ?? 1)) ?> unit
+                                <?= e($b['kode_barang']) ?>
+                                · ID #<?= e((string) $idBarang) ?>
                                 <?php if (!empty($b['kondisi_fisik'])): ?>
                                     · <span class="font-sans text-gray-500"><?= e($b['kondisi_fisik']) ?></span>
                                 <?php endif; ?>
@@ -167,11 +168,16 @@ require_once __DIR__ . '/../includes/header_admin.php';
                             <?= e(format_rupiah($b['harga_sewa_per_hari'])) ?>
                         </td>
 
-                        <!-- Status -->
-                        <td>
+                        <!-- Status Master & Status Live -->
+                        <td class="whitespace-nowrap">
                             <span class="badge <?= $badgeKelas ?>">
                                 <?= e($labelStatus) ?>
                             </span>
+                            <?php if ($b['status_barang'] === 'aktif' && $statusLive !== 'tersedia' && $statusLive !== 'aktif'): ?>
+                                <div class="text-[10px] font-semibold text-amber-700 mt-0.5">
+                                    Live: <?= e(ucfirst(str_replace('_', ' ', $statusLive))) ?>
+                                </div>
+                            <?php endif; ?>
                         </td>
 
                         <!-- Aksi (Edit & Hapus via POST + CSRF) -->

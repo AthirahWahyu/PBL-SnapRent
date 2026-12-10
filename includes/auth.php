@@ -14,11 +14,15 @@ define('_AUTH_LOADED', true);
 // ── Session ───────────────────────────────────────────────────────────────────
 
 if (session_status() === PHP_SESSION_NONE) {
+    $isHttps = (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off')
+        || ((int) ($_SERVER['SERVER_PORT'] ?? 0) === 443)
+        || (strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https');
+
     session_set_cookie_params([
         'lifetime' => 0,           // tutup browser = sesi habis
         'path'     => '/',
         'domain'   => '',
-        'secure'   => false,       // ubah ke true bila menggunakan HTTPS
+        'secure'   => $isHttps,    // otomatis aktif saat diakses lewat HTTPS
         'httponly' => true,        // JS tidak bisa baca cookie
         'samesite' => 'Strict',    // proteksi CSRF tambahan di level cookie
     ]);
