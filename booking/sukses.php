@@ -11,26 +11,34 @@ if ($idTransaksi <= 0) {
     redirect('index.php');
 }
 
-// 2. Ambil data transaksi & penyewa langsung dari database
+// 2. Ambil data transaksi, penyewa, & pembayaran awal langsung dari database
 $stmtTrx = $pdo->prepare('
     SELECT
         t.id_transaksi,
         t.nomor_transaksi,
-        t.waktu_mulai_sewa,
-        t.waktu_rencana_kembali,
+        t.tanggal_waktu_rencana_ambil,
+        t.tanggal_waktu_rencana_kembali,
         t.total_tagihan,
-        t.nominal_bayar_awal,
-        t.jenis_pembayaran,
-        t.skema_pembayaran,
+        t.total_dibayar,
         t.status_pembayaran,
         t.status_transaksi,
-        t.bukti_pembayaran,
-        t.waktu_pemesanan,
-        fn_hitung_hari(t.waktu_mulai_sewa, t.waktu_rencana_kembali) AS durasi_hari,
+        t.tanggal_waktu_pemesanan,
+        fn_hitung_durasi_hari(t.tanggal_waktu_rencana_ambil, t.tanggal_waktu_rencana_kembali) AS durasi_hari,
         p.nama_penyewa,
-        p.no_telepon
+        p.nomor_telepon,
+        pb.jenis_pembayaran,
+        pb.metode_pembayaran,
+        pb.nominal_pembayaran,
+        pb.path_bukti_pembayaran
     FROM transaksi t
     JOIN penyewa p ON p.id_penyewa = t.id_penyewa
+    LEFT JOIN LATERAL (
+        SELECT jenis_pembayaran, metode_pembayaran, nominal_pembayaran, path_bukti_pembayaran
+        FROM pembayaran
+        WHERE id_transaksi = t.id_transaksi
+        ORDER BY id_pembayaran ASC
+        LIMIT 1
+    ) pb ON TRUE
     WHERE t.id_transaksi = :id
     LIMIT 1
 ');
@@ -43,15 +51,16 @@ if (!$trx) {
     redirect('index.php');
 }
 
-// 3. Ambil rincian barang dari detail_transaksi (harga_satuan & subtotal hasil hitungan trigger DB)
+// 3. Ambil rincian unit barang dari detail_transaksi (harga_sewa_per_hari & subtotal_sewa hasil hitungan trigger DB)
 $stmtDetail = $pdo->prepare('
     SELECT
         dt.id_barang,
-        dt.jumlah,
-        dt.harga_satuan,
-        dt.subtotal,
+        dt.harga_sewa_per_hari,
+        dt.durasi_sewa_hari,
+        dt.subtotal_sewa,
+        b.kode_barang,
         b.nama_barang,
-        b.foto_barang,
+        b.path_foto_barang,
         k.nama_kategori
     FROM detail_transaksi dt
     JOIN barang b ON b.id_barang = dt.id_barang
@@ -67,13 +76,13 @@ $kodePesananSnp = sprintf('SNP-%06d', (int) $trx['id_transaksi']);
 $nomorTrxResmi  = (string) ($trx['nomor_transaksi'] ?? '');
 $durasiHari     = max(1, (int) ($trx['durasi_hari'] ?? 1));
 $totalTagihan   = (float) ($trx['total_tagihan'] ?? 0);
-$nominalAwal    = (float) ($trx['nominal_bayar_awal'] ?? $totalTagihan);
+$nominalAwal    = (float) ($trx['nominal_pembayaran'] ?? $totalTagihan);
 $sisaPelunasan  = max(0.0, $totalTagihan - $nominalAwal);
 
 $tzJakarta = new DateTimeZone('Asia/Jakarta');
-$dtMulai   = new DateTimeImmutable((string) $trx['waktu_mulai_sewa'], $tzJakarta);
-$dtKembali = new DateTimeImmutable((string) $trx['waktu_rencana_kembali'], $tzJakarta);
-$dtDibuat  = new DateTimeImmutable((string) $trx['waktu_pemesanan'], $tzJakarta);
+$dtMulai   = new DateTimeImmutable((string) $trx['tanggal_waktu_rencana_ambil'], $tzJakarta);
+$dtKembali = new DateTimeImmutable((string) $trx['tanggal_waktu_rencana_kembali'], $tzJakarta);
+$dtDibuat  = new DateTimeImmutable((string) $trx['tanggal_waktu_pemesanan'], $tzJakarta);
 
 $namaBulan = [
     1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
@@ -87,17 +96,17 @@ $labelWaktuBuat  = (int) $dtDibuat->format('d') . ' ' . ($namaBulan[(int) $dtDib
 $mapLabelMetode = [
     'transfer' => 'Transfer Bank (BRI)',
     'qris'     => 'QRIS (Transfer QR)',
+    'tunai'    => 'Tunai (Cash)',
 ];
-$labelMetode = $mapLabelMetode[$trx['jenis_pembayaran']] ?? ucfirst((string) $trx['jenis_pembayaran']);
+$metodeBayar = (string) ($trx['metode_pembayaran'] ?? 'transfer');
+$labelMetode = $mapLabelMetode[$metodeBayar] ?? ucfirst($metodeBayar);
 
-$labelSkema = ($trx['skema_pembayaran'] === 'dp_50')
+$isDp50     = (($trx['jenis_pembayaran'] ?? '') === 'dp_50');
+$labelSkema = $isDp50
     ? 'DP 50% (Pelunasan Saat Ambil Alat)'
     : 'Bayar Lunas (100%)';
 
-$totalUnit = 0;
-foreach ($daftarItem as $it) {
-    $totalUnit += (int) $it['jumlah'];
-}
+$totalUnit = count($daftarItem);
 
 $judul_halaman = 'Pesanan Berhasil #' . $kodePesananSnp;
 require_once __DIR__ . '/../includes/header.php';
@@ -156,7 +165,7 @@ require_once __DIR__ . '/../includes/header.php';
                         </div>
                         <div>
                             <span class="text-[11px] text-slate-400 block">Nomor WhatsApp / Telepon</span>
-                            <span class="font-semibold text-slate-700 font-mono"><?= e($trx['no_telepon']) ?></span>
+                            <span class="font-semibold text-slate-700 font-mono"><?= e($trx['nomor_telepon']) ?></span>
                         </div>
                         <div>
                             <span class="text-[11px] text-slate-400 block">Waktu Pemesanan</span>
@@ -181,8 +190,8 @@ require_once __DIR__ . '/../includes/header.php';
                             <span class="text-[11px] text-slate-400 block">Metode & Skema Pembayaran</span>
                             <span class="font-semibold text-slate-800"><?= e($labelMetode) ?></span>
                             <span class="block text-[11px] text-slate-500"><?= e($labelSkema) ?></span>
-                            <?php if (!empty($trx['bukti_pembayaran'])): ?>
-                                <a href="<?= e(base_url($trx['bukti_pembayaran'])) ?>" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:underline mt-1.5 no-print">
+                            <?php if (!empty($trx['path_bukti_pembayaran'])): ?>
+                                <a href="<?= e(base_url($trx['path_bukti_pembayaran'])) ?>" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:underline mt-1.5 no-print">
                                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
                                     Lihat Bukti Pembayaran yang Diunggah ↗
                                 </a>
@@ -198,7 +207,7 @@ require_once __DIR__ . '/../includes/header.php';
                             Rincian Peralatan Disewa
                         </h2>
                         <span class="text-xs font-semibold text-slate-500">
-                            <?= count($daftarItem) ?> Jenis &bull; <?= (int) $totalUnit ?> Unit
+                            <?= (int) $totalUnit ?> Unit Fisik
                         </span>
                     </div>
 
@@ -207,20 +216,19 @@ require_once __DIR__ . '/../includes/header.php';
                             <div class="p-3.5 flex items-center justify-between gap-3 bg-white nota-cetak-item">
                                 <div class="min-w-0 flex-1">
                                     <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                                        <?= e($item['nama_kategori']) ?>
+                                        <?= e($item['nama_kategori']) ?> &bull; <span class="font-mono"><?= e($item['kode_barang']) ?></span>
                                     </span>
                                     <h3 class="text-xs sm:text-sm font-bold text-slate-800 truncate">
                                         <?= e($item['nama_barang']) ?>
                                     </h3>
                                     <p class="text-[11px] text-slate-500 mt-0.5">
-                                        <?= e(format_rupiah((float) $item['harga_satuan'])) ?> / hari
-                                        &times; <strong><?= (int) $item['jumlah'] ?> unit</strong>
-                                        &times; <?= (int) $durasiHari ?> hari
+                                        <?= e(format_rupiah((float) $item['harga_sewa_per_hari'])) ?> / hari
+                                        &times; <?= (int) ($item['durasi_sewa_hari'] ?? $durasiHari) ?> hari
                                     </p>
                                 </div>
                                 <div class="text-right shrink-0">
                                     <span class="text-xs sm:text-sm font-bold text-slate-900">
-                                        <?= e(format_rupiah((float) $item['subtotal'])) ?>
+                                        <?= e(format_rupiah((float) $item['subtotal_sewa'])) ?>
                                     </span>
                                 </div>
                             </div>
@@ -235,7 +243,7 @@ require_once __DIR__ . '/../includes/header.php';
                         <span class="font-bold text-base text-white"><?= e(format_rupiah($totalTagihan)) ?></span>
                     </div>
 
-                    <?php if ($trx['skema_pembayaran'] === 'dp_50'): ?>
+                    <?php if ($isDp50): ?>
                         <div class="pt-2 border-t border-slate-700/80 flex items-center justify-between text-xs">
                             <span class="text-amber-300 font-semibold">Nominal Bayar Awal (DP 50%)</span>
                             <span class="font-bold text-amber-300 text-sm"><?= e(format_rupiah($nominalAwal)) ?></span>
@@ -266,7 +274,7 @@ require_once __DIR__ . '/../includes/header.php';
                         </li>
                         <li>
                             <strong>Verifikasi Pembayaran & Pembaruan Status via WhatsApp:</strong>
-                            File bukti transfer/QRIS sebesar <strong><?= e(format_rupiah($nominalAwal)) ?></strong> telah tersimpan di sistem. Admin SnapRent akan memverifikasi mutasi pembayaran dan mengirimkan pembaruan status transaksi secara langsung ke nomor WhatsApp Anda (<strong><?= e($trx['no_telepon']) ?></strong>).
+                            File bukti transfer/QRIS sebesar <strong><?= e(format_rupiah($nominalAwal)) ?></strong> telah tersimpan di sistem. Admin SnapRent akan memverifikasi mutasi pembayaran dan mengirimkan pembaruan status transaksi secara langsung ke nomor WhatsApp Anda (<strong><?= e($trx['nomor_telepon']) ?></strong>).
                         </li>
                         <li>
                             <strong>Perhitungan Jam Sewa:</strong> Waktu mulai sewa (24 jam per hari) baru akan berjalan ketika Admin menekan tombol <em>Mulai Sewa</em> saat peralatan diserahkan kepada Anda.

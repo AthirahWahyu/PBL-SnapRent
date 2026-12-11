@@ -27,22 +27,22 @@ $params = [];
 if ($cari !== '') {
     $angkaKode = preg_replace('/[^0-9]/', '', $cari);
     if ($angkaKode !== '' && (str_starts_with(strtoupper($cari), '#SR') || str_starts_with(strtoupper($cari), 'SR') || ctype_digit($cari))) {
-        $where[]               = '(p.nama_penyewa ILIKE :cari OR p.no_telepon ILIKE :cari OR t.id_transaksi = :id_cari)';
+        $where[]               = '(p.nama_penyewa ILIKE :cari OR p.nomor_telepon ILIKE :cari OR t.nomor_transaksi ILIKE :cari OR t.id_transaksi = :id_cari)';
         $params[':cari']       = '%' . $cari . '%';
         $params[':id_cari']    = (int) $angkaKode;
     } else {
-        $where[]               = '(p.nama_penyewa ILIKE :cari OR p.no_telepon ILIKE :cari)';
+        $where[]               = '(p.nama_penyewa ILIKE :cari OR p.nomor_telepon ILIKE :cari OR t.nomor_transaksi ILIKE :cari)';
         $params[':cari']       = '%' . $cari . '%';
     }
 }
 
 if ($tgl_dari !== '') {
-    $where[]              = 'DATE(t.waktu_aktual_kembali) >= :tgl_dari';
+    $where[]              = 'DATE(t.tanggal_waktu_aktual_kembali) >= :tgl_dari';
     $params[':tgl_dari']  = $tgl_dari;
 }
 
 if ($tgl_sampai !== '') {
-    $where[]                = 'DATE(t.waktu_aktual_kembali) <= :tgl_sampai';
+    $where[]                = 'DATE(t.tanggal_waktu_aktual_kembali) <= :tgl_sampai';
     $params[':tgl_sampai']  = $tgl_sampai;
 }
 
@@ -51,7 +51,7 @@ $whereSql = implode(' AND ', $where);
 // ── Hitung Total Baris & Ringkasan ───────────────────────────────────────────
 $sqlRekap = <<<SQL
     SELECT COUNT(*) AS total_baris,
-           COALESCE(SUM(t.nominal_denda), 0) AS total_denda,
+           COALESCE(SUM(t.total_denda_keterlambatan), 0) AS total_denda,
            COALESCE(SUM(t.total_tagihan), 0) AS total_pendapatan
       FROM transaksi t
       JOIN penyewa p ON p.id_penyewa = t.id_penyewa
@@ -74,20 +74,19 @@ $offset = ($halaman - 1) * $per_hal;
 // ── Query Daftar Transaksi Selesai ───────────────────────────────────────────
 $sqlList = <<<SQL
     SELECT t.id_transaksi,
-           t.waktu_mulai_sewa,
-           t.waktu_rencana_kembali,
-           t.waktu_aktual_kembali,
-           t.nominal_denda,
+           t.tanggal_waktu_rencana_ambil,
+           t.tanggal_waktu_rencana_kembali,
+           t.tanggal_waktu_aktual_kembali,
+           t.total_denda_keterlambatan,
            t.total_tagihan,
-           t.jenis_pembayaran,
            t.status_pembayaran,
            p.nama_penyewa,
-           p.no_telepon,
+           p.nomor_telepon,
            d.jenis_denda,
            d.keterangan AS keterangan_denda,
            GREATEST(
                0,
-               EXTRACT(EPOCH FROM (t.waktu_aktual_kembali - t.waktu_rencana_kembali))::NUMERIC / 3600
+               EXTRACT(EPOCH FROM (t.tanggal_waktu_aktual_kembali - t.tanggal_waktu_rencana_kembali))::NUMERIC / 3600
            ) AS jam_telat,
            (
                SELECT STRING_AGG(b.nama_barang, ', ' ORDER BY b.nama_barang)
@@ -105,7 +104,7 @@ $sqlList = <<<SQL
       JOIN penyewa p ON p.id_penyewa = t.id_penyewa
       LEFT JOIN denda d ON d.id_denda = t.id_denda
      WHERE {$whereSql}
-     ORDER BY t.waktu_aktual_kembali DESC NULLS LAST, t.id_transaksi DESC
+     ORDER BY t.tanggal_waktu_aktual_kembali DESC NULLS LAST, t.id_transaksi DESC
      LIMIT :limit OFFSET :offset
 SQL;
 
@@ -261,7 +260,7 @@ require_once __DIR__ . '/../includes/header_admin.php';
                 <tbody>
                     <?php foreach ($daftar as $row): ?>
                         <?php
-                        $nominalDenda = (float) $row['nominal_denda'];
+                        $nominalDenda = (float) $row['total_denda_keterlambatan'];
                         $jamTelat     = (float) $row['jam_telat'];
                         ?>
                         <tr>
@@ -270,7 +269,7 @@ require_once __DIR__ . '/../includes/header_admin.php';
                             </td>
                             <td>
                                 <div class="font-semibold text-gray-900"><?= e($row['nama_penyewa']) ?></div>
-                                <div class="text-[11px] text-gray-500"><?= e($row['no_telepon']) ?></div>
+                                <div class="text-[11px] text-gray-500"><?= e($row['nomor_telepon']) ?></div>
                             </td>
                             <td class="max-w-xs">
                                 <div class="truncate font-medium text-gray-800" title="<?= e($row['daftar_barang'] ?? '-') ?>">
@@ -283,11 +282,11 @@ require_once __DIR__ . '/../includes/header_admin.php';
                                 <?php endif; ?>
                             </td>
                             <td class="whitespace-nowrap text-gray-600">
-                                <?= e(format_tanggal($row['waktu_rencana_kembali'])) ?>
+                                <?= e(format_tanggal($row['tanggal_waktu_rencana_kembali'])) ?>
                             </td>
                             <td class="whitespace-nowrap">
                                 <div class="font-semibold text-[#111111]">
-                                    <?= e(format_tanggal($row['waktu_aktual_kembali'])) ?>
+                                    <?= e(format_tanggal($row['tanggal_waktu_aktual_kembali'])) ?>
                                 </div>
                                 <?php if ($jamTelat > 0): ?>
                                     <div class="text-[11px] <?= $nominalDenda > 0 ? 'text-rose-600 font-semibold' : 'text-amber-600' ?>">

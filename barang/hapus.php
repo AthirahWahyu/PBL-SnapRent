@@ -19,7 +19,7 @@ if ($idBarang === null) {
 }
 
 try {
-    $stmt = $pdo->prepare('SELECT id_barang, nama_barang, foto_barang, status_barang FROM barang WHERE id_barang = :id LIMIT 1');
+    $stmt = $pdo->prepare('SELECT id_barang, kode_barang, nama_barang, path_foto_barang, status_barang FROM barang WHERE id_barang = :id LIMIT 1');
     $stmt->execute([':id' => $idBarang]);
     $barang = $stmt->fetch();
 
@@ -29,7 +29,7 @@ try {
     }
 
     $namaBarang = (string) $barang['nama_barang'];
-    $fotoBarang = trim((string) ($barang['foto_barang'] ?? ''));
+    $fotoBarang = trim((string) ($barang['path_foto_barang'] ?? ''));
 
     // Cek apakah barang pernah dipakai di detail_transaksi (FK RESTRICT)
     $stmtPakai = $pdo->prepare('SELECT EXISTS (SELECT 1 FROM detail_transaksi WHERE id_barang = :id)');

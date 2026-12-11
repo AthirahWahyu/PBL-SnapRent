@@ -10,12 +10,13 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/helpers.php';
 require_once __DIR__ . '/includes/csrf.php';
 require_once __DIR__ . '/includes/koneksi.php';
+require_once __DIR__ . '/includes/syarat_ketentuan.php';
 
 // ── Ambil Aturan Denda Aktif Langsung dari Tabel denda Database ────────────────
 $daftarDenda = [];
 try {
     $stmtDenda = $pdo->query('
-        SELECT id_denda, jenis_denda, batas_min_jam, batas_max_jam, nilai_denda, keterangan
+        SELECT id_denda, jenis_denda, batas_minimal_jam, batas_maksimal_jam, nominal_denda, keterangan
         FROM denda
         ORDER BY id_denda ASC
     ');
@@ -25,19 +26,22 @@ try {
 }
 
 // Ekstrak parameter denda dari baris tabel database
-$dendaToleransi = $daftarDenda[0] ?? ['batas_max_jam' => 1, 'nilai_denda' => 0];
-$dendaFlat      = $daftarDenda[1] ?? ['batas_min_jam' => 1, 'batas_max_jam' => 3, 'nilai_denda' => 50000];
-$dendaHarian    = $daftarDenda[2] ?? ['batas_min_jam' => 3, 'nilai_denda' => 0];
+$dendaToleransi = $daftarDenda[0] ?? ['batas_maksimal_jam' => 1, 'nominal_denda' => 0];
+$dendaFlat      = $daftarDenda[1] ?? ['batas_minimal_jam' => 1, 'batas_maksimal_jam' => 3, 'nominal_denda' => 50000];
+$dendaHarian    = $daftarDenda[2] ?? ['batas_minimal_jam' => 3, 'nominal_denda' => 50000];
 
-$jamToleransi     = (int) ($dendaToleransi['batas_max_jam'] ?? 1);
-$jamFlatMin       = (int) ($dendaFlat['batas_min_jam'] ?? 1);
-$jamFlatMax       = (int) ($dendaFlat['batas_max_jam'] ?? 3);
-$nominalDendaFlat = (float) ($dendaFlat['nilai_denda'] ?? 50000);
-$jamHarianMin        = (int) ($dendaHarian['batas_min_jam'] ?? 3);
-$nominalDendaHarian  = (float) ($dendaHarian['nilai_denda'] ?? 50000);
+$jamToleransi       = (int) ($dendaToleransi['batas_maksimal_jam'] ?? 1);
+$jamFlatMin         = (int) ($dendaFlat['batas_minimal_jam'] ?? 1);
+$jamFlatMax         = (int) ($dendaFlat['batas_maksimal_jam'] ?? 3);
+$nominalDendaFlat   = (float) ($dendaFlat['nominal_denda'] ?? 50000);
+$jamHarianMin       = (int) ($dendaHarian['batas_minimal_jam'] ?? 3);
+$nominalDendaHarian = (float) ($dendaHarian['nominal_denda'] ?? 50000);
 
 $toko = ambil_pengaturan_toko();
 $waClean = preg_replace('/\D+/', '', $toko['kontak']);
+
+// Ambil daftar Syarat & Ketentuan aktif dari tabel syarat_ketentuan
+$daftarSyaratKetentuan = ambil_syarat_ketentuan_aktif($pdo);
 
 $judul_halaman = 'Pusat Bantuan & Tanya Jawab';
 require_once __DIR__ . '/includes/header.php';
@@ -254,6 +258,43 @@ require_once __DIR__ . '/includes/header.php';
         </details>
 
     </div>
+
+    <!-- ══════════════════════════════════════════════════════════════════════
+         2B. SYARAT & KETENTUAN RESMI PENYEWAAN (DINAMIS DARI DATABASE)
+         ═══════════════════════════════════════════════════════════════════ -->
+    <?php if (!empty($daftarSyaratKetentuan)): ?>
+        <section id="syarat-ketentuan" class="scroll-mt-24 space-y-4" aria-labelledby="judulSyaratBantuan">
+            <div class="text-center max-w-2xl mx-auto space-y-2">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-800 text-[11px] font-bold uppercase tracking-wider">
+                    Ketentuan Resmi
+                </span>
+                <h2 id="judulSyaratBantuan" class="text-2xl sm:text-3xl font-extrabold text-[#111111] tracking-tight m-0">
+                    Syarat &amp; Ketentuan Penyewaan
+                </h2>
+                <p class="text-xs sm:text-sm text-gray-600 m-0 leading-relaxed">
+                    Seluruh penyewa wajib mematuhi poin syarat &amp; ketentuan berikut selama proses pemesanan hingga pengembalian alat.
+                </p>
+            </div>
+
+            <div class="rounded-3xl bg-white border border-gray-200/90 shadow-sm divide-y divide-gray-100 overflow-hidden">
+                <?php foreach ($daftarSyaratKetentuan as $idxSyarat => $syaratItem): ?>
+                    <div class="p-4 sm:p-5 flex items-start gap-3.5">
+                        <span class="w-7 h-7 rounded-full bg-[#111111] text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
+                            <?= (int) ($idxSyarat + 1) ?>
+                        </span>
+                        <div class="min-w-0 flex-1 space-y-1">
+                            <h3 class="text-sm font-bold text-[#111111] m-0">
+                                <?= e($syaratItem['judul_syarat']) ?>
+                            </h3>
+                            <p class="text-xs text-gray-600 leading-relaxed m-0">
+                                <?= nl2br(e($syaratItem['isi_syarat'])) ?>
+                            </p>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        </section>
+    <?php endif; ?>
 
     <!-- ══════════════════════════════════════════════════════════════════════
          3. BANTUAN LEBIH LANJUT (Kontak Admin)

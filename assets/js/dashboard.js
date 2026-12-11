@@ -75,11 +75,11 @@
                     <td class="py-3 px-3 max-w-[200px] truncate font-medium text-gray-900">${escHtml(r.daftar_barang)}</td>
                     <td class="py-3 px-3 whitespace-nowrap">
                         <div class="font-semibold text-gray-900 leading-tight">${escHtml(r.nama_penyewa)}</div>
-                        <div class="text-[11px] text-gray-400">${escHtml(r.no_telepon)}</div>
+                        <div class="text-[11px] text-gray-400">${escHtml(r.nomor_telepon)}</div>
                     </td>
                     <td class="py-3 px-3 whitespace-nowrap text-gray-700">
-                        <div class="text-[11px]">Mulai: <span class="font-medium text-gray-900">${escHtml(r.waktu_mulai_sewa)}</span></div>
-                        <div class="text-[11px]">Selesai: <span class="font-medium text-gray-900">${escHtml(r.waktu_rencana_kembali)}</span></div>
+                        <div class="text-[11px]">Mulai: <span class="font-medium text-gray-900">${escHtml(r.tanggal_waktu_rencana_ambil)}</span></div>
+                        <div class="text-[11px]">Selesai: <span class="font-medium text-gray-900">${escHtml(r.tanggal_waktu_rencana_kembali)}</span></div>
                         ${badgeWaktu}
                     </td>
                     <td class="py-3 px-3 text-center whitespace-nowrap">

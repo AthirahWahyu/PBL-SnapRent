@@ -77,6 +77,20 @@ require_once __DIR__ . '/../includes/header_admin.php';
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <!-- Kode Barang Unik (Per Unit Fisik) -->
+            <div>
+                <label for="kode_barang" class="form-label">Kode Unit Barang <span class="text-red-500">*</span></label>
+                <input type="text"
+                       id="kode_barang"
+                       name="kode_barang"
+                       maxlength="30"
+                       value="<?= e($old['kode_barang'] ?? '') ?>"
+                       placeholder="Contoh: MRS-001-01"
+                       class="form-input font-mono uppercase"
+                       required>
+                <p class="text-[11px] text-gray-400 mt-1">Unik per unit fisik (maks. 30 karakter).</p>
+            </div>
+
             <!-- Nama Barang -->
             <div>
                 <label for="nama_barang" class="form-label">Nama & Model Barang <span class="text-red-500">*</span></label>
@@ -100,19 +114,6 @@ require_once __DIR__ . '/../includes/header_admin.php';
                        step="1"
                        value="<?= e($old['harga_sewa_per_hari'] ?? '') ?>"
                        placeholder="Contoh: 350000"
-                       class="form-input"
-                       required>
-            </div>
-
-            <!-- Stok Unit Fisik -->
-            <div>
-                <label for="stok" class="form-label">Stok Unit <span class="text-red-500">*</span></label>
-                <input type="number"
-                       id="stok"
-                       name="stok"
-                       min="0"
-                       step="1"
-                       value="<?= e((string) ($old['stok'] ?? 1)) ?>"
                        class="form-input"
                        required>
             </div>

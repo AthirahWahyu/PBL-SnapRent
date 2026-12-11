@@ -52,21 +52,35 @@ function csrf_verifikasi(): void
     $tokenDikirim = $_POST['_csrf_token'] ?? '';
     $tokenSesi    = $_SESSION['_csrf_token'] ?? '';
 
-    // hash_equals mencegah timing attack
-    if (!$tokenSesi || !hash_equals($tokenSesi, $tokenDikirim)) {
+    // Pastikan tipe string & hash_equals mencegah timing attack
+    if (!is_string($tokenDikirim) || !is_string($tokenSesi) || $tokenSesi === '' || !hash_equals($tokenSesi, $tokenDikirim)) {
         // Muat helpers bila belum dimuat (urutan include bervariasi)
         if (!function_exists('flash_set')) {
             require_once __DIR__ . '/helpers.php';
         }
         flash_set('error', 'Permintaan tidak valid (token keamanan tidak cocok). Silakan coba lagi.');
 
-        $kembali = $_SERVER['HTTP_REFERER'] ?? '';
-        // Pastikan referer berasal dari domain yang sama untuk keamanan
-        $host = $_SERVER['HTTP_HOST'] ?? '';
-        if ($kembali === '' || !str_contains($kembali, $host)) {
-            $kembali = base_url('dashboard/index.php');
+        $kembali    = trim((string) ($_SERVER['HTTP_REFERER'] ?? ''));
+        $hostHeader = (string) ($_SERVER['HTTP_HOST'] ?? '');
+        $hostBersih = strtolower((string) (parse_url('http://' . $hostHeader, PHP_URL_HOST) ?? ''));
+        $portBersih = parse_url('http://' . $hostHeader, PHP_URL_PORT);
+
+        $tujuanAman = base_url('dashboard/index.php');
+        if ($kembali !== '' && !preg_match('/[\r\n]/', $kembali)) {
+            $parsed    = parse_url($kembali);
+            $refScheme = strtolower((string) ($parsed['scheme'] ?? ''));
+            $refHost   = strtolower((string) ($parsed['host'] ?? ''));
+            $refPort   = $parsed['port'] ?? null;
+
+            $skemaValid = in_array($refScheme, ['http', 'https'], true);
+            $hostCocok  = ($hostBersih !== '' && $refHost === $hostBersih);
+            $portCocok  = ($portBersih === $refPort);
+
+            if ($skemaValid && $hostCocok && $portCocok) {
+                $tujuanAman = $kembali;
+            }
         }
-        header('Location: ' . $kembali);
+        header('Location: ' . $tujuanAman);
         exit;
     }
 }

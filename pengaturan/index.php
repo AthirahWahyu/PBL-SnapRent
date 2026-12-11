@@ -68,6 +68,22 @@ require_once __DIR__ . '/../includes/header_admin.php';
                 Gunakan kombinasi huruf, angka, dan simbol minimal 8 karakter. Setelah password diubah, sesi Anda akan diperbarui secara otomatis.
             </div>
         </div>
+
+        <!-- Pintasan Kelola Syarat & Ketentuan -->
+        <div class="card-admin p-6 mt-6">
+            <div class="flex items-start justify-between gap-3 mb-2">
+                <h2 class="text-sm font-bold text-[#111111]">Syarat &amp; Ketentuan Sewa</h2>
+                <span class="inline-block px-2 py-0.5 rounded-lg text-[10px] font-bold bg-gray-100 text-[#111111]">
+                    PUBLIK
+                </span>
+            </div>
+            <p class="text-xs text-gray-500 leading-relaxed mb-4">
+                Atur poin syarat &amp; ketentuan penyewaan yang tampil dinamis di halaman Checkout dan Pusat Bantuan pelanggan.
+            </p>
+            <a href="<?= e(base_url('syarat_ketentuan/list.php')) ?>" class="btn-sekunder w-full justify-center py-2 text-xs">
+                Kelola Syarat &amp; Ketentuan &rarr;
+            </a>
+        </div>
     </div>
 
     <!-- Kolom Kanan (8 kolom): Form Ubah Password -->

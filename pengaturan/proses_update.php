@@ -41,7 +41,7 @@ if ($password_baru !== $konfirmasi_password) {
 
 try {
     // 1. Ambil hash password lama dari database
-    $stmtCek = $pdo->prepare('SELECT id_admin, password FROM admin WHERE id_admin = :id');
+    $stmtCek = $pdo->prepare('SELECT id_admin, password_hash FROM admin WHERE id_admin = :id');
     $stmtCek->execute([':id' => $id_admin]);
     $dataAdmin = $stmtCek->fetch(PDO::FETCH_ASSOC);
 
@@ -51,17 +51,17 @@ try {
     }
 
     // 2. Verifikasi password lama dengan password_verify
-    if (!password_verify($password_lama, (string) $dataAdmin['password'])) {
+    if (!password_verify($password_lama, (string) $dataAdmin['password_hash'])) {
         flash_set('error', 'Password lama yang Anda masukkan salah.');
         redirect('pengaturan/index.php');
     }
 
     // 3. Simpan password baru dengan password_hash
     $hashBaru = password_hash($password_baru, PASSWORD_DEFAULT);
-    $stmtUpd  = $pdo->prepare('UPDATE admin SET password = :password WHERE id_admin = :id');
+    $stmtUpd  = $pdo->prepare('UPDATE admin SET password_hash = :password_hash WHERE id_admin = :id');
     $stmtUpd->execute([
-        ':password' => $hashBaru,
-        ':id'       => $id_admin,
+        ':password_hash' => $hashBaru,
+        ':id'            => $id_admin,
     ]);
 
     // 4. Regenerasi session ID untuk keamanan setelah perubahan kredensial

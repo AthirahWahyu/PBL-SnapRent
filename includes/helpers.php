@@ -194,11 +194,7 @@ function hitung_item_keranjang(): int
         return 0;
     }
     if (isset($_SESSION['keranjang']['items']) && is_array($_SESSION['keranjang']['items'])) {
-        $totalUnit = 0;
-        foreach ($_SESSION['keranjang']['items'] as $itm) {
-            $totalUnit += is_array($itm) ? max(1, (int) ($itm['jumlah'] ?? 1)) : 1;
-        }
-        return $totalUnit;
+        return count($_SESSION['keranjang']['items']);
     }
     // Jika disimpan sebagai array item dengan kunci meta 'mulai'/'selesai'
     $metaKeys = ['mulai', 'selesai', 'waktu_mulai', 'waktu_selesai'];
@@ -214,7 +210,7 @@ function hitung_item_keranjang(): int
 
 /**
  * Hitung perkiraan jumlah hari sewa (dibulatkan ke atas per 24 jam, minimal 1 hari).
- * Rumus identik dengan fungsi database fn_hitung_hari(p_mulai, p_kembali).
+ * Rumus identik dengan fungsi database fn_hitung_durasi_hari(p_mulai, p_kembali).
  */
 function hitung_estimasi_hari(string $waktu_mulai, string $waktu_kembali): int
 {
@@ -340,13 +336,13 @@ function buat_slug_nama_barang(string $teks): string
 
 /**
  * Cari path relatif foto barang yang valid di disk (mis. "uploads/barang/nama-file.jpg").
- * 1. Mengecek kolom foto_barang dari database terlebih dahulu.
+ * 1. Mengecek kolom path_foto_barang dari database terlebih dahulu.
  * 2. Bila kosong atau file tidak ditemukan, otomatis mencocokkan slug nama_barang
  *    dengan file gambar yang ada di folder uploads/barang/.
  * 3. Jika ditemukan melalui slug dan $pdo diberikan beserta $idBarang > 0,
- *    sekalian menyinkronkan kolom foto_barang di tabel barang agar tersimpan permanen.
+ *    sekalian menyinkronkan kolom path_foto_barang di tabel barang agar tersimpan permanen.
  *
- * @param string|null $fotoBarang  Nilai kolom foto_barang dari DB
+ * @param string|null $fotoBarang  Nilai kolom path_foto_barang dari DB
  * @param string|null $namaBarang  Nilai kolom nama_barang dari DB
  * @param PDO|null    $pdo         Koneksi PDO opsional untuk auto-sync ke DB
  * @param int|null    $idBarang    ID barang opsional untuk auto-sync ke DB
@@ -405,10 +401,10 @@ function resolusi_foto_barang(
 
     $pathTemuan = $petaFileSlug[$slugNama];
 
-    // Sinkronkan ke database bila kolom foto_barang di DB masih kosong/tidak valid
+    // Sinkronkan ke database bila kolom path_foto_barang di DB masih kosong/tidak valid
     if ($pdo !== null && $idBarang !== null && $idBarang > 0 && $fotoRel !== $pathTemuan) {
         try {
-            $stmtSync = $pdo->prepare('UPDATE barang SET foto_barang = :foto WHERE id_barang = :id');
+            $stmtSync = $pdo->prepare('UPDATE barang SET path_foto_barang = :foto WHERE id_barang = :id');
             $stmtSync->execute([
                 ':foto' => $pathTemuan,
                 ':id'   => $idBarang,

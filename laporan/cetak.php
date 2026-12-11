@@ -41,13 +41,13 @@ $waktu_cetak   = $sekarang->format('d/m/Y H:i') . ' WIB';
 // ── 1. Query Ringkasan (identik dengan laporan/index.php) ────────────────────
 $sqlRingkasan = <<<'SQL'
     SELECT COUNT(*) AS jumlah_selesai,
-           COALESCE(SUM(t.total_tagihan - t.nominal_denda), 0) AS total_sewa,
-           COALESCE(SUM(t.nominal_denda), 0) AS total_denda,
+           COALESCE(SUM(t.total_tagihan - t.total_denda_keterlambatan), 0) AS total_sewa,
+           COALESCE(SUM(t.total_denda_keterlambatan), 0) AS total_denda,
            COALESCE(SUM(t.total_tagihan), 0) AS total_pendapatan
       FROM transaksi t
      WHERE t.status_transaksi = 'selesai'
-       AND EXTRACT(MONTH FROM t.waktu_aktual_kembali) = :bulan
-       AND EXTRACT(YEAR FROM t.waktu_aktual_kembali) = :tahun
+       AND EXTRACT(MONTH FROM t.tanggal_waktu_aktual_kembali) = :bulan
+       AND EXTRACT(YEAR FROM t.tanggal_waktu_aktual_kembali) = :tahun
 SQL;
 $stmtRingkasan = $pdo->prepare($sqlRingkasan);
 $stmtRingkasan->execute([
@@ -64,15 +64,15 @@ $total_pendapatan = (float) ($ringkasan['total_pendapatan'] ?? 0);
 // ── 2. Query Daftar Transaksi Selesai (identik dengan laporan/index.php) ─────
 $sqlTransaksi = <<<'SQL'
     SELECT t.id_transaksi,
-           t.waktu_mulai_sewa,
-           t.waktu_rencana_kembali,
-           t.waktu_aktual_kembali,
-           t.jenis_pembayaran,
-           (t.total_tagihan - t.nominal_denda) AS pendapatan_sewa,
-           t.nominal_denda,
+           t.tanggal_waktu_rencana_ambil,
+           t.tanggal_waktu_rencana_kembali,
+           t.tanggal_waktu_aktual_kembali,
+           COALESCE(pb.metode_pembayaran, '-') AS metode_pembayaran,
+           (t.total_tagihan - t.total_denda_keterlambatan) AS pendapatan_sewa,
+           t.total_denda_keterlambatan,
            t.total_tagihan,
            p.nama_penyewa,
-           p.no_telepon,
+           p.nomor_telepon,
            (
                SELECT STRING_AGG(b.nama_barang, ', ' ORDER BY b.nama_barang)
                  FROM detail_transaksi dt
@@ -81,10 +81,17 @@ $sqlTransaksi = <<<'SQL'
            ) AS daftar_barang
       FROM transaksi t
       JOIN penyewa p ON p.id_penyewa = t.id_penyewa
+      LEFT JOIN LATERAL (
+          SELECT metode_pembayaran
+            FROM pembayaran
+           WHERE id_transaksi = t.id_transaksi
+           ORDER BY id_pembayaran ASC
+           LIMIT 1
+      ) pb ON TRUE
      WHERE t.status_transaksi = 'selesai'
-       AND EXTRACT(MONTH FROM t.waktu_aktual_kembali) = :bulan
-       AND EXTRACT(YEAR FROM t.waktu_aktual_kembali) = :tahun
-     ORDER BY t.waktu_aktual_kembali ASC, t.id_transaksi ASC
+       AND EXTRACT(MONTH FROM t.tanggal_waktu_aktual_kembali) = :bulan
+       AND EXTRACT(YEAR FROM t.tanggal_waktu_aktual_kembali) = :tahun
+     ORDER BY t.tanggal_waktu_aktual_kembali ASC, t.id_transaksi ASC
 SQL;
 $stmtTransaksi = $pdo->prepare($sqlTransaksi);
 $stmtTransaksi->execute([
@@ -97,16 +104,16 @@ $daftar_transaksi = $stmtTransaksi->fetchAll(PDO::FETCH_ASSOC);
 $sqlKategori = <<<'SQL'
     SELECT k.id_kategori,
            k.nama_kategori,
-           COALESCE(SUM(dt.jumlah), 0) AS jumlah_unit_disewa,
+           COUNT(dt.id_barang) AS jumlah_unit_disewa,
            COUNT(DISTINCT t.id_transaksi) AS jumlah_transaksi,
-           COALESCE(SUM(dt.subtotal), 0) AS total_subtotal_kategori
+           COALESCE(SUM(dt.subtotal_sewa), 0) AS total_subtotal_kategori
       FROM kategori k
       JOIN barang b ON b.id_kategori = k.id_kategori
       JOIN detail_transaksi dt ON dt.id_barang = b.id_barang
       JOIN transaksi t ON t.id_transaksi = dt.id_transaksi
      WHERE t.status_transaksi = 'selesai'
-       AND EXTRACT(MONTH FROM t.waktu_aktual_kembali) = :bulan
-       AND EXTRACT(YEAR FROM t.waktu_aktual_kembali) = :tahun
+       AND EXTRACT(MONTH FROM t.tanggal_waktu_aktual_kembali) = :bulan
+       AND EXTRACT(YEAR FROM t.tanggal_waktu_aktual_kembali) = :tahun
      GROUP BY k.id_kategori, k.nama_kategori
      ORDER BY total_subtotal_kategori DESC, k.nama_kategori ASC
 SQL;
@@ -400,13 +407,13 @@ $ringkasan_kategori = $stmtKategori->fetchAll(PDO::FETCH_ASSOC);
                             <td class="nowrap"><strong>#SR-<?= e(str_pad((string) $row['id_transaksi'], 4, '0', STR_PAD_LEFT)) ?></strong></td>
                             <td>
                                 <strong><?= e($row['nama_penyewa']) ?></strong><br>
-                                <span style="color: #4b5563; font-size: 10.5px;"><?= e($row['no_telepon']) ?></span>
+                                <span style="color: #4b5563; font-size: 10.5px;"><?= e($row['nomor_telepon']) ?></span>
                             </td>
                             <td><?= e($row['daftar_barang'] ?? '-') ?></td>
-                            <td class="nowrap"><?= e(format_tanggal($row['waktu_aktual_kembali'])) ?></td>
+                            <td class="nowrap"><?= e(format_tanggal($row['tanggal_waktu_aktual_kembali'])) ?></td>
                             <td class="kanan nowrap"><?= e(format_rupiah($row['pendapatan_sewa'])) ?></td>
-                            <td class="kanan nowrap <?= (float) $row['nominal_denda'] > 0 ? 'teks-denda' : '' ?>">
-                                <?= e(format_rupiah($row['nominal_denda'])) ?>
+                            <td class="kanan nowrap <?= (float) $row['total_denda_keterlambatan'] > 0 ? 'teks-denda' : '' ?>">
+                                <?= e(format_rupiah($row['total_denda_keterlambatan'])) ?>
                             </td>
                             <td class="kanan nowrap"><strong><?= e(format_rupiah($row['total_tagihan'])) ?></strong></td>
                         </tr>

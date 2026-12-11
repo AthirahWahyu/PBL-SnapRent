@@ -6,9 +6,9 @@
         if (!formCheckout) return;
 
         const inputNama       = document.getElementById('nama_penyewa');
-        const inputTelepon    = document.getElementById('no_telepon');
+        const inputTelepon    = document.getElementById('nomor_telepon') || document.getElementById('no_telepon');
         const inputBukti      = document.getElementById('bukti_pembayaran');
-        const cekSyarat       = document.getElementById('setuju_syarat');
+        const cekSyarat       = document.getElementById('setuju_syarat_ketentuan') || document.getElementById('setuju_syarat');
         const btnSubmit       = document.getElementById('btnSubmitCheckout');
 
         const errNama         = document.getElementById('errNamaPenyewa');
@@ -162,7 +162,7 @@
         }
 
         // Toggle Metode Pembayaran: Transfer Bank vs QRIS
-        const radiosMetode = formCheckout.querySelectorAll('input[name="jenis_pembayaran"]');
+        const radiosMetode = formCheckout.querySelectorAll('input[name="metode_pembayaran"]');
         radiosMetode.forEach(function (radio) {
             radio.addEventListener('change', function () {
                 const isTransfer = (radio.value === 'transfer' && radio.checked);
@@ -201,7 +201,7 @@
         }
 
         // Perbarui tampilan nominal bayar awal saat skema LUNAS / DP 50% diganti
-        const radiosSkema = formCheckout.querySelectorAll('input[name="skema_pembayaran"]');
+        const radiosSkema = formCheckout.querySelectorAll('input[name="jenis_pembayaran"]');
         radiosSkema.forEach(function (radio) {
             radio.addEventListener('change', function () {
                 if (!kotakNominal || !teksNominalAwal) return;

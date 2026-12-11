@@ -51,12 +51,12 @@ try {
         // Ekstrak angka bila user mengetik kode seperti "#SR-0015" atau "SR-15" atau "15"
         $angkaKode = preg_replace('/\D+/', '', $cari);
         if ($angkaKode !== '') {
-            $where[] = '(p.nama_penyewa ILIKE :cari OR p.no_telepon ILIKE :cari OR t.id_transaksi = :id_cari OR LPAD(t.id_transaksi::text, 4, \'0\') ILIKE :cari_kode)';
+            $where[] = '(p.nama_penyewa ILIKE :cari OR p.nomor_telepon ILIKE :cari OR t.nomor_transaksi ILIKE :cari OR t.id_transaksi = :id_cari OR LPAD(t.id_transaksi::text, 4, \'0\') ILIKE :cari_kode)';
             $params[':cari']      = '%' . $cari . '%';
             $params[':id_cari']   = (int) $angkaKode;
             $params[':cari_kode'] = '%' . $angkaKode . '%';
         } else {
-            $where[]         = '(p.nama_penyewa ILIKE :cari OR p.no_telepon ILIKE :cari)';
+            $where[]         = '(p.nama_penyewa ILIKE :cari OR p.nomor_telepon ILIKE :cari OR t.nomor_transaksi ILIKE :cari)';
             $params[':cari'] = '%' . $cari . '%';
         }
     }
@@ -79,19 +79,20 @@ try {
     }
     $offset = ($halaman - 1) * $perHalaman;
 
-    // Ambil daftar transaksi (urut waktu_pemesanan terbaru)
+    // Ambil daftar transaksi (urut tanggal_waktu_pemesanan terbaru)
     $sqlData = "
         SELECT
             t.id_transaksi,
-            t.waktu_pemesanan,
-            t.waktu_mulai_sewa,
-            t.waktu_rencana_kembali,
-            t.jenis_pembayaran,
+            t.nomor_transaksi,
+            t.tanggal_waktu_pemesanan,
+            t.tanggal_waktu_rencana_ambil,
+            t.tanggal_waktu_rencana_kembali,
+            COALESCE(pb.metode_pembayaran, '-') AS metode_pembayaran,
             t.status_pembayaran,
             t.status_transaksi,
             t.total_tagihan,
             p.nama_penyewa,
-            p.no_telepon,
+            p.nomor_telepon,
             COALESCE(
                 (
                     SELECT STRING_AGG(b.nama_barang, ', ' ORDER BY b.nama_barang)
@@ -103,8 +104,15 @@ try {
             ) AS daftar_barang
         FROM transaksi t
         JOIN penyewa p ON p.id_penyewa = t.id_penyewa
+        LEFT JOIN LATERAL (
+            SELECT metode_pembayaran
+            FROM pembayaran
+            WHERE id_transaksi = t.id_transaksi
+            ORDER BY id_pembayaran ASC
+            LIMIT 1
+        ) pb ON TRUE
         $whereSql
-        ORDER BY t.waktu_pemesanan DESC, t.id_transaksi DESC
+        ORDER BY t.tanggal_waktu_pemesanan DESC, t.id_transaksi DESC
         LIMIT :limit OFFSET :offset
     ";
     $stmtData = $pdo->prepare($sqlData);
@@ -287,7 +295,7 @@ require_once __DIR__ . '/../includes/header_admin.php';
                                 <span class="font-mono font-bold text-xs text-[#111111]"><?= e($kodeTrans) ?></span>
                             </div>
                             <div class="text-[10px] text-gray-400 mt-0.5">
-                                Pesan: <?= e(format_tanggal($t['waktu_pemesanan'])) ?>
+                                Pesan: <?= e(format_tanggal($t['tanggal_waktu_pemesanan'])) ?>
                             </div>
                         </td>
 
@@ -298,7 +306,7 @@ require_once __DIR__ . '/../includes/header_admin.php';
 
                         <!-- Telepon -->
                         <td class="text-xs text-gray-600 whitespace-nowrap">
-                            <?= e($t['no_telepon']) ?>
+                            <?= e($t['nomor_telepon']) ?>
                         </td>
 
                         <!-- Barang -->
@@ -310,14 +318,14 @@ require_once __DIR__ . '/../includes/header_admin.php';
 
                         <!-- Waktu Sewa -->
                         <td class="text-xs text-gray-700 whitespace-nowrap">
-                            <div><span class="text-gray-400">Mulai:</span> <?= e(format_tanggal($t['waktu_mulai_sewa'])) ?></div>
-                            <div><span class="text-gray-400">Kembali:</span> <?= e(format_tanggal($t['waktu_rencana_kembali'])) ?></div>
+                            <div><span class="text-gray-400">Mulai:</span> <?= e(format_tanggal($t['tanggal_waktu_rencana_ambil'])) ?></div>
+                            <div><span class="text-gray-400">Kembali:</span> <?= e(format_tanggal($t['tanggal_waktu_rencana_kembali'])) ?></div>
                         </td>
 
                         <!-- Status Pembayaran -->
                         <td class="whitespace-nowrap">
                             <span class="badge <?= $badgeBayar ?>"><?= e($labelBayar) ?></span>
-                            <div class="text-[11px] text-gray-400 mt-0.5"><?= e(ucfirst((string) $t['jenis_pembayaran'])) ?></div>
+                            <div class="text-[11px] text-gray-400 mt-0.5"><?= e(ucfirst((string) $t['metode_pembayaran'])) ?></div>
                         </td>
 
                         <!-- Status Transaksi -->

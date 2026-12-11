@@ -43,10 +43,22 @@ try {
 
     // Kunci baris transaksi agar tidak terjadi race condition
     $stmt = $pdo->prepare('
-        SELECT id_transaksi, status_transaksi, status_pembayaran, skema_pembayaran, waktu_mulai_sewa, waktu_rencana_kembali
-        FROM transaksi
-        WHERE id_transaksi = :id
-        FOR UPDATE
+        SELECT t.id_transaksi,
+               t.status_transaksi,
+               t.status_pembayaran,
+               t.tanggal_waktu_rencana_ambil,
+               t.tanggal_waktu_rencana_kembali,
+               pb.jenis_pembayaran AS jenis_pembayaran_awal
+        FROM transaksi t
+        LEFT JOIN LATERAL (
+            SELECT jenis_pembayaran
+            FROM pembayaran
+            WHERE id_transaksi = t.id_transaksi
+            ORDER BY id_pembayaran ASC
+            LIMIT 1
+        ) pb ON TRUE
+        WHERE t.id_transaksi = :id
+        FOR UPDATE OF t
     ');
     $stmt->execute([':id' => $idTransaksi]);
     $transaksi = $stmt->fetch();
@@ -59,7 +71,7 @@ try {
 
     $statusSaatIni = (string) $transaksi['status_transaksi'];
     $bayarSaatIni  = (string) $transaksi['status_pembayaran'];
-    $skemaSaatIni  = (string) ($transaksi['skema_pembayaran'] ?? 'lunas');
+    $skemaSaatIni  = (string) ($transaksi['jenis_pembayaran_awal'] ?? 'lunas_awal');
 
     // ── Aksi 1: Tandai Lunas (Khusus Pelunasan DP 50% sebelum barang diambil) ─
     if ($aksi === 'lunas') {
@@ -89,9 +101,12 @@ try {
             redirect($urlDetail);
         }
 
-        // status_pembayaran dikelola database: catat pelunasan sisa tagihan (p_nominal NULL = seluruh sisa)
-        $stmtUpd = $pdo->prepare('CALL sp_catat_pembayaran(:id)');
-        $stmtUpd->execute([':id' => $idTransaksi]);
+        // status_pembayaran dikelola database: catat pelunasan sisa tagihan ke tabel pembayaran
+        $stmtUpd = $pdo->prepare("CALL sp_catat_pembayaran(:id, :id_admin, 'pelunasan', 'tunai')");
+        $stmtUpd->execute([
+            ':id'       => $idTransaksi,
+            ':id_admin' => $idAdmin,
+        ]);
         $pdo->commit();
 
         flash_set('sukses', 'Status pembayaran DP 50% berhasil ditandai sebagai Lunas.');
@@ -120,7 +135,7 @@ try {
 
     // ── Aksi 2: Setujui (menunggu_verifikasi -> menunggu_diambil) ────────────
     if ($aksi === 'setujui') {
-        // sp_setujui_booking: status -> menunggu_diambil, mengisi id_admin & pembayaran awal
+        // sp_setujui_booking: status -> menunggu_diambil, memverifikasi pembayaran awal & menyinkronkan total_dibayar
         $stmtUpd = $pdo->prepare('CALL sp_setujui_booking(:id, :id_admin)');
         $stmtUpd->execute([
             ':id'       => $idTransaksi,
@@ -129,12 +144,24 @@ try {
 
         $pdo->commit();
 
-        // Ambil data transaksi terbaru & detail barang untuk menyusun link WhatsApp
+        // Ambil data transaksi terbaru, pembayaran awal, & detail barang untuk menyusun link WhatsApp
         try {
             $stmtFetch = $pdo->prepare('
-                SELECT t.*, p.nama_penyewa, p.no_telepon
+                SELECT t.*,
+                       p.nama_penyewa,
+                       p.nomor_telepon,
+                       pb.jenis_pembayaran,
+                       pb.metode_pembayaran,
+                       pb.nominal_pembayaran
                 FROM transaksi t
                 JOIN penyewa p ON p.id_penyewa = t.id_penyewa
+                LEFT JOIN LATERAL (
+                    SELECT jenis_pembayaran, metode_pembayaran, nominal_pembayaran
+                    FROM pembayaran
+                    WHERE id_transaksi = t.id_transaksi
+                    ORDER BY id_pembayaran ASC
+                    LIMIT 1
+                ) pb ON TRUE
                 WHERE t.id_transaksi = :id
                 LIMIT 1
             ');
@@ -142,21 +169,22 @@ try {
             $transaksiTerbaru = $stmtFetch->fetch();
 
             $stmtItems = $pdo->prepare('
-                SELECT dt.jumlah, dt.harga_satuan, dt.subtotal, b.nama_barang
+                SELECT dt.harga_sewa_per_hari, dt.durasi_sewa_hari, dt.subtotal_sewa, b.kode_barang, b.nama_barang
                 FROM detail_transaksi dt
                 JOIN barang b ON b.id_barang = dt.id_barang
                 WHERE dt.id_transaksi = :id
+                ORDER BY dt.id_barang ASC
             ');
             $stmtItems->execute([':id' => $idTransaksi]);
             $itemsTerbaru = $stmtItems->fetchAll();
 
-            if ($transaksiTerbaru && !empty($transaksiTerbaru['no_telepon'])) {
+            if ($transaksiTerbaru && !empty($transaksiTerbaru['nomor_telepon'])) {
                 $linkWa = buat_link_wa_invoice($transaksiTerbaru, $itemsTerbaru);
                 if ($linkWa !== '') {
                     $_SESSION['kirim_wa_invoice'] = [
-                        'link'         => $linkWa,
-                        'nama_penyewa' => $transaksiTerbaru['nama_penyewa'],
-                        'no_telepon'   => $transaksiTerbaru['no_telepon'],
+                        'link'          => $linkWa,
+                        'nama_penyewa'  => $transaksiTerbaru['nama_penyewa'],
+                        'nomor_telepon' => $transaksiTerbaru['nomor_telepon'],
                     ];
                 }
             }
@@ -191,8 +219,8 @@ try {
         // Kembalikan status jaminan bila sudah sempat dicatat
         $stmtJmBack = $pdo->prepare("
             UPDATE jaminan
-               SET status_jaminan     = 'dikembalikan',
-                   waktu_dikembalikan = CURRENT_TIMESTAMP
+               SET status_jaminan             = 'dikembalikan',
+                   tanggal_waktu_dikembalikan = CURRENT_TIMESTAMP
              WHERE id_transaksi = :id
                AND status_jaminan = 'ditahan'
         ");
@@ -210,18 +238,18 @@ try {
     $pesanMentah = $e->getMessage();
     error_log('[SnapRent] Error transaksi/proses_status.php: ' . $pesanMentah);
 
-    // Tangkap exception stok/jadwal PostgreSQL (trg_transaksi_before_update: stok tidak mencukupi)
+    // Tangkap exception ketersediaan unit/jadwal PostgreSQL
     if (stripos($pesanMentah, 'bentrok') !== false || stripos($pesanMentah, 'sudah dipesan') !== false
-        || stripos($pesanMentah, 'tidak mencukupi') !== false) {
+        || stripos($pesanMentah, 'tidak tersedia') !== false) {
         $labelBarang = 'terkait';
-        if (preg_match('/Barang\s+(\d+)/i', $pesanMentah, $matches)) {
+        if (preg_match('/Unit barang\s+(?:\S+\s+\()?(\d+)/i', $pesanMentah, $matches)) {
             $idBarangBentrok = (int) $matches[1];
             try {
-                $stmtBrg = $pdo->prepare('SELECT nama_barang FROM barang WHERE id_barang = :id LIMIT 1');
+                $stmtBrg = $pdo->prepare('SELECT kode_barang, nama_barang FROM barang WHERE id_barang = :id LIMIT 1');
                 $stmtBrg->execute([':id' => $idBarangBentrok]);
-                $namaBrg = $stmtBrg->fetchColumn();
-                if ($namaBrg) {
-                    $labelBarang = '"' . $namaBrg . '" (ID #' . $idBarangBentrok . ')';
+                $brgInfo = $stmtBrg->fetch();
+                if ($brgInfo) {
+                    $labelBarang = '"' . $brgInfo['nama_barang'] . '" (' . $brgInfo['kode_barang'] . ')';
                 } else {
                     $labelBarang = '#' . $idBarangBentrok;
                 }
@@ -229,7 +257,7 @@ try {
                 $labelBarang = '#' . $idBarangBentrok;
             }
         }
-        flash_set('error', 'Barang ' . $labelBarang . ' sudah dipesan pada rentang waktu tersebut.');
+        flash_set('error', 'Unit barang ' . $labelBarang . ' sudah dipesan pada rentang waktu tersebut.');
     } elseif ($e->getCode() === 'P0001' && preg_match('/ERROR:\s+(.+)$/s', $pesanMentah, $mPesan)) {
         // Pesan RAISE EXCEPTION dari aturan database (Hari-H, lunas, jaminan, dll.) sudah berbahasa Indonesia
         flash_set('error', trim(preg_replace('/\s*CONTEXT:.*$/s', '', $mPesan[1])));

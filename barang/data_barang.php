@@ -29,7 +29,7 @@ try {
     $params = [];
 
     if ($cari !== '') {
-        $where[]         = 'b.nama_barang ILIKE :cari';
+        $where[]         = '(b.nama_barang ILIKE :cari OR b.kode_barang ILIKE :cari)';
         $params[':cari'] = '%' . $cari . '%';
     }
     if ($idKategori !== null) {
@@ -59,20 +59,22 @@ try {
     }
     $offset = ($halaman - 1) * $perHalaman;
 
-    // 4. Ambil record inventaris barang halaman ini
+    // 4. Ambil record inventaris unit barang halaman ini (beserta status live dari v_status_barang_live)
     $sqlData = "
         SELECT
             b.id_barang,
             b.id_kategori,
+            b.kode_barang,
             b.nama_barang,
-            b.foto_barang,
+            b.path_foto_barang,
             b.kondisi_fisik,
             b.harga_sewa_per_hari,
-            b.stok,
             b.status_barang,
-            k.nama_kategori
+            k.nama_kategori,
+            COALESCE(v.status_live, b.status_barang) AS status_live
         FROM barang b
         JOIN kategori k ON k.id_kategori = b.id_kategori
+        LEFT JOIN v_status_barang_live v ON v.id_barang = b.id_barang
         $whereSql
         ORDER BY b.id_barang DESC
         LIMIT :limit OFFSET :offset

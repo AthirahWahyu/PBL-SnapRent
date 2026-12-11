@@ -42,36 +42,40 @@ if (!function_exists('susun_pesan_invoice_whatsapp')) {
      */
     function susun_pesan_invoice_whatsapp(array $transaksi, array $daftarBarang, string $namaToko = 'SnapRent'): string
     {
-        $idTrans       = (int) ($transaksi['id_transaksi'] ?? 0);
-        $kodeOrder     = sprintf('#SR-%04d', $idTrans);
-        $namaPenyewa   = (string) ($transaksi['nama_penyewa'] ?? 'Pelanggan');
-        $tglMulai      = !empty($transaksi['waktu_mulai_sewa']) ? date('d M Y H:i', strtotime((string) $transaksi['waktu_mulai_sewa'])) : '-';
-        $tglKembali    = !empty($transaksi['waktu_rencana_kembali']) ? date('d M Y H:i', strtotime((string) $transaksi['waktu_rencana_kembali'])) : '-';
-        $totalTagihan  = (float) ($transaksi['total_tagihan'] ?? ($transaksi['total_biaya'] ?? 0));
-        $skemaBayar    = (string) ($transaksi['skema_pembayaran'] ?? 'lunas');
-        $statusBayar   = (string) ($transaksi['status_pembayaran'] ?? 'belum_dibayar');
-        $rawJenisBayar = strtolower((string) ($transaksi['jenis_pembayaran'] ?? ($transaksi['metode_pembayaran'] ?? 'transfer')));
-        $labelMetode   = match ($rawJenisBayar) {
+        $idTrans        = (int) ($transaksi['id_transaksi'] ?? 0);
+        $kodeOrder      = sprintf('#SR-%04d', $idTrans);
+        $namaPenyewa    = (string) ($transaksi['nama_penyewa'] ?? 'Pelanggan');
+        $rawAmbil       = $transaksi['tanggal_waktu_rencana_ambil'] ?? null;
+        $rawKembali     = $transaksi['tanggal_waktu_rencana_kembali'] ?? null;
+        $tglMulai       = !empty($rawAmbil) ? date('d M Y H:i', strtotime((string) $rawAmbil)) : '-';
+        $tglKembali     = !empty($rawKembali) ? date('d M Y H:i', strtotime((string) $rawKembali)) : '-';
+        $totalTagihan   = (float) ($transaksi['total_tagihan'] ?? 0);
+        $jenisBayarAwal = strtolower((string) ($transaksi['jenis_pembayaran'] ?? 'lunas_awal'));
+        $isDp50         = ($jenisBayarAwal === 'dp_50');
+        $statusBayar    = (string) ($transaksi['status_pembayaran'] ?? 'menunggu_verifikasi');
+        $rawMetodeBayar = strtolower((string) ($transaksi['metode_pembayaran'] ?? 'transfer'));
+        $labelMetode    = match ($rawMetodeBayar) {
             'qris'     => 'QRIS (Instan)',
             'transfer' => 'Transfer Bank (BRI)',
             'tunai'    => 'Tunai (Cash)',
-            default    => strtoupper($rawJenisBayar),
+            default    => strtoupper($rawMetodeBayar),
         };
-        $nominalAwal   = (float) ($transaksi['nominal_bayar_awal'] ?? 0);
-        $jumlahDibayar = (float) ($transaksi['jumlah_dibayar'] ?? 0);
+        $nominalAwal    = (float) ($transaksi['nominal_pembayaran'] ?? 0);
+        $totalDibayar   = (float) ($transaksi['total_dibayar'] ?? 0);
 
         // Jika pembayaran lunas atau memilih skema DP 50%
         $infoPembayaran = '';
-        if ($statusBayar === 'lunas' || ($statusBayar !== 'belum_lunas' && $skemaBayar === 'lunas')) {
+        $sisaKurang     = 0.0;
+        if ($statusBayar === 'lunas' || ($statusBayar !== 'belum_lunas' && !$isDp50)) {
             $infoPembayaran .= "Metode Bayar  : *{$labelMetode}*\n";
             $infoPembayaran .= "Skema Bayar   : *Lunas (100%)*\n";
-            $infoPembayaran .= "Sudah Dibayar : *Rp " . number_format($totalTagihan, 0, ',', '.') . "*\n";
+            $infoPembayaran .= "Sudah Dibayar : *Rp " . number_format($totalDibayar > 0 ? $totalDibayar : $totalTagihan, 0, ',', '.') . "*\n";
             $infoPembayaran .= "Status        : *LUNAS* ✅\n";
             $infoPembayaran .= "Sisa Tagihan  : *Rp 0*";
         } else {
             // Skema DP 50% atau belum lunas
-            $dpDibayar = $nominalAwal > 0 ? $nominalAwal : ($jumlahDibayar > 0 ? $jumlahDibayar : round($totalTagihan * 0.5));
-            $sisaKurang = max(0, $totalTagihan - $dpDibayar);
+            $dpDibayar  = $totalDibayar > 0 ? $totalDibayar : ($nominalAwal > 0 ? $nominalAwal : round($totalTagihan * 0.5));
+            $sisaKurang = max(0.0, $totalTagihan - $dpDibayar);
 
             $infoPembayaran .= "Metode Bayar  : *{$labelMetode}*\n";
             $infoPembayaran .= "Skema Bayar   : *DP 50%*\n";
@@ -80,13 +84,15 @@ if (!function_exists('susun_pesan_invoice_whatsapp')) {
             $infoPembayaran .= "Sisa Kurang   : *Rp " . number_format($sisaKurang, 0, ',', '.') . "* (Wajib dilunasi saat ambil unit di toko)";
         }
 
-        // Susun rincian item barang
+        // Susun rincian item barang (1 baris = 1 unit fisik unik)
         $teksBarang = '';
         foreach ($daftarBarang as $b) {
-            $jml      = (int) ($b['jumlah'] ?? 1);
+            $kodeB    = trim((string) ($b['kode_barang'] ?? ''));
             $namaB    = (string) ($b['nama_barang'] ?? 'Item');
-            $subtotal = (float) ($b['subtotal'] ?? 0);
-            $teksBarang .= "• {$jml}x {$namaB} (Rp " . number_format($subtotal, 0, ',', '.') . ")\n";
+            $durasiB  = max(1, (int) ($b['durasi_sewa_hari'] ?? 1));
+            $subtotal = (float) ($b['subtotal_sewa'] ?? 0);
+            $labelUnit = $kodeB !== '' ? "{$namaB} [{$kodeB}]" : $namaB;
+            $teksBarang .= "• {$labelUnit} ({$durasiB} hari — Rp " . number_format($subtotal, 0, ',', '.') . ")\n";
         }
         $teksBarang = rtrim($teksBarang);
 
@@ -107,8 +113,8 @@ if (!function_exists('susun_pesan_invoice_whatsapp')) {
         $pesan .= "{$infoPembayaran}\n";
         $pesan .= "----------------------------------------\n\n";
         $pesan .= "📌 *Informasi Pengambilan Unit:*\n";
-        $pesan .= "1. Harap membawa 3 dokumen identitas fisik asli (1 KTP wajib + 2 pendukung seperti SIM / KTM / KK) untuk jaminan penahanan.\n";
-        if ($statusBayar !== 'lunas' && $skemaBayar === 'dp_50') {
+        $pesan .= "1. Harap membawa 3 dokumen identitas fisik asli (1 KTP wajib + 2 pendukung seperti SIM / KTM / STNK / Paspor) untuk jaminan penahanan.\n";
+        if ($statusBayar !== 'lunas' && $sisaKurang > 0) {
             $pesan .= "2. Pelunasan sisa tagihan sebesar *Rp " . number_format($sisaKurang, 0, ',', '.') . "* dilakukan di kasir toko saat serah terima barang.\n";
         }
         $pesan .= "3. Silakan tunjukkan pesan WhatsApp ini kepada staf toko kami saat pengambilan unit.\n\n";
@@ -127,7 +133,7 @@ if (!function_exists('buat_link_wa_invoice')) {
      */
     function buat_link_wa_invoice(array $transaksi, array $daftarBarang, string $namaToko = 'SnapRent'): string
     {
-        $nomorWa = format_nomor_whatsapp((string) ($transaksi['no_telepon'] ?? ''));
+        $nomorWa = format_nomor_whatsapp((string) ($transaksi['nomor_telepon'] ?? ''));
         if ($nomorWa === '') {
             return '';
         }
@@ -150,7 +156,8 @@ if (!function_exists('susun_pesan_reminder_kembali_whatsapp')) {
         $kodeOrder     = sprintf('#SR-%04d', $idTrans);
         $namaPenyewa   = (string) ($transaksi['nama_penyewa'] ?? 'Pelanggan');
         $daftarBarang  = (string) ($transaksi['daftar_barang'] ?? 'Peralatan Sewa');
-        $tglKembali    = !empty($transaksi['waktu_rencana_kembali']) ? date('d M Y H:i', strtotime((string) $transaksi['waktu_rencana_kembali'])) : '-';
+        $rawKembali    = $transaksi['tanggal_waktu_rencana_kembali'] ?? null;
+        $tglKembali    = !empty($rawKembali) ? date('d M Y H:i', strtotime((string) $rawKembali)) : '-';
         $jamTelat      = (float) ($transaksi['jam_terlambat'] ?? 0);
         $levelReminder = (string) ($transaksi['level_reminder'] ?? '');
 
@@ -187,7 +194,7 @@ if (!function_exists('boleh_kirim_reminder_wa')) {
      */
     function boleh_kirim_reminder_wa(array $transaksi, int $jamSebelum = 6): bool
     {
-        if (empty($transaksi['no_telepon'])) {
+        if (empty($transaksi['nomor_telepon'])) {
             return false;
         }
 
@@ -195,7 +202,7 @@ if (!function_exists('boleh_kirim_reminder_wa')) {
             return false;
         }
 
-        if (!empty($transaksi['waktu_aktual_kembali'])) {
+        if (!empty($transaksi['tanggal_waktu_aktual_kembali'])) {
             return false;
         }
 
@@ -203,14 +210,14 @@ if (!function_exists('boleh_kirim_reminder_wa')) {
             return (bool) $transaksi['perlu_reminder_wa'];
         }
 
-        if (empty($transaksi['waktu_rencana_kembali'])) {
+        if (empty($transaksi['tanggal_waktu_rencana_kembali'])) {
             return false;
         }
 
         try {
-            $tz        = new DateTimeZone('Asia/Jakarta');
-            $sekarang  = new DateTimeImmutable('now', $tz);
-            $batas     = new DateTimeImmutable((string) $transaksi['waktu_rencana_kembali'], $tz);
+            $tz         = new DateTimeZone('Asia/Jakarta');
+            $sekarang   = new DateTimeImmutable('now', $tz);
+            $batas      = new DateTimeImmutable((string) $transaksi['tanggal_waktu_rencana_kembali'], $tz);
             $mulaiBoleh = $batas->modify('-' . max(0, $jamSebelum) . ' hours');
 
             return $sekarang >= $mulaiBoleh;
@@ -229,7 +236,7 @@ if (!function_exists('buat_link_wa_reminder_kembali')) {
      */
     function buat_link_wa_reminder_kembali(array $transaksi, string $namaToko = 'SnapRent'): string
     {
-        $nomorWa = format_nomor_whatsapp((string) ($transaksi['no_telepon'] ?? ''));
+        $nomorWa = format_nomor_whatsapp((string) ($transaksi['nomor_telepon'] ?? ''));
         if ($nomorWa === '') {
             return '';
         }

@@ -25,23 +25,34 @@ if ($refAsal === 'dashboard') {
 }
 
 try {
-    // 1. Ambil data transaksi + penyewa + admin + aturan denda
+    // 1. Ambil data transaksi + penyewa + admin + aturan denda + pembayaran awal
     $stmt = $pdo->prepare(<<<'SQL'
         SELECT
             t.*,
             p.nama_penyewa,
-            p.no_telepon,
+            p.nomor_telepon,
             a.nama_lengkap AS nama_admin,
             d.keterangan   AS keterangan_denda,
+            pb.jenis_pembayaran,
+            pb.metode_pembayaran,
+            pb.nominal_pembayaran,
+            pb.path_bukti_pembayaran,
             (
                 t.status_transaksi = 'disewa'
-                AND t.waktu_aktual_kembali IS NULL
-                AND CURRENT_TIMESTAMP >= (t.waktu_rencana_kembali - INTERVAL '6 hours')
+                AND t.tanggal_waktu_aktual_kembali IS NULL
+                AND CURRENT_TIMESTAMP >= (t.tanggal_waktu_rencana_kembali - INTERVAL '6 hours')
             ) AS perlu_reminder_wa
         FROM transaksi t
         JOIN penyewa p ON p.id_penyewa = t.id_penyewa
         LEFT JOIN admin a ON a.id_admin = t.id_admin
         LEFT JOIN denda d ON d.id_denda = t.id_denda
+        LEFT JOIN LATERAL (
+            SELECT jenis_pembayaran, metode_pembayaran, nominal_pembayaran, path_bukti_pembayaran
+            FROM pembayaran
+            WHERE id_transaksi = t.id_transaksi
+            ORDER BY id_pembayaran ASC
+            LIMIT 1
+        ) pb ON TRUE
         WHERE t.id_transaksi = :id
         LIMIT 1
     SQL);
@@ -53,15 +64,17 @@ try {
         redirect('transaksi/list.php');
     }
 
-    // 2. Ambil daftar barang pada detail_transaksi
+    // 2. Ambil daftar unit barang pada detail_transaksi (1 baris = 1 unit fisik)
     $stmtDetail = $pdo->prepare('
         SELECT
             dt.id_barang,
-            dt.jumlah,
-            dt.harga_satuan,
-            dt.subtotal,
+            dt.harga_sewa_per_hari,
+            dt.durasi_sewa_hari,
+            dt.subtotal_sewa,
+            dt.status_pengembalian,
+            b.kode_barang,
             b.nama_barang,
-            b.foto_barang,
+            b.path_foto_barang,
             b.status_barang,
             k.nama_kategori
         FROM detail_transaksi dt
@@ -75,7 +88,7 @@ try {
 
     // 3. Ambil daftar jaminan yang sudah tersimpan (urutkan KTP di baris pertama)
     $stmtJaminan = $pdo->prepare("
-        SELECT id_jaminan, jenis_jaminan, no_identitas, status_jaminan, catatan
+        SELECT id_jaminan, jenis_jaminan, nomor_identitas, status_jaminan, catatan_jaminan
         FROM jaminan
         WHERE id_transaksi = :id
         ORDER BY CASE WHEN jenis_jaminan = 'KTP' THEN 0 ELSE 1 END, id_jaminan ASC
@@ -89,15 +102,15 @@ try {
 }
 
 // ── Hitung durasi sewa (hari) ────────────────────────────────────────────────
-$tsMulai   = strtotime((string) $transaksi['waktu_mulai_sewa']);
-$tsKembali = strtotime((string) $transaksi['waktu_rencana_kembali']);
+$tsMulai   = strtotime((string) $transaksi['tanggal_waktu_rencana_ambil']);
+$tsKembali = strtotime((string) $transaksi['tanggal_waktu_rencana_kembali']);
 $lamaHari  = max(1, (int) ceil(($tsKembali - $tsMulai) / 86400));
 
 // ── Evaluasi kelengkapan jaminan & syarat status ────────────────────────────
 $jumlahJaminan = count($daftarJaminan);
 $jumlahKtp     = 0;
 foreach ($daftarJaminan as $jm) {
-    if ($jm['jenis_jaminan'] === 'KTP' && trim((string) $jm['no_identitas']) !== '') {
+    if ($jm['jenis_jaminan'] === 'KTP' && trim((string) $jm['nomor_identitas']) !== '') {
         $jumlahKtp++;
     }
 }
@@ -105,7 +118,7 @@ $jaminanLengkap = ($jumlahJaminan >= 3 && $jumlahKtp >= 1);
 
 $statusTrans = (string) $transaksi['status_transaksi'];
 $statusBayar = (string) $transaksi['status_pembayaran'];
-$skemaBayar  = (string) ($transaksi['skema_pembayaran'] ?? 'lunas');
+$skemaBayar  = (string) ($transaksi['jenis_pembayaran'] ?? 'lunas_awal');
 $isDp50      = ($skemaBayar === 'dp_50');
 $sudahLunas  = ($statusBayar === 'lunas');
 $kodeOrder   = sprintf('#SR-%04d', $idTransaksi);
@@ -170,22 +183,22 @@ if (!$bolehBatalkan) {
 // Siapkan nilai default untuk 3 baris form jaminan
 $barisFormJaminan = [
     0 => [
-        'jenis_jaminan' => 'KTP',
-        'no_identitas'  => $daftarJaminan[0]['no_identitas'] ?? '',
-        'catatan'       => $daftarJaminan[0]['catatan'] ?? '',
+        'jenis_jaminan'   => 'KTP',
+        'nomor_identitas' => $daftarJaminan[0]['nomor_identitas'] ?? '',
+        'catatan_jaminan' => $daftarJaminan[0]['catatan_jaminan'] ?? '',
     ],
     1 => [
-        'jenis_jaminan' => $daftarJaminan[1]['jenis_jaminan'] ?? 'SIM',
-        'no_identitas'  => $daftarJaminan[1]['no_identitas'] ?? '',
-        'catatan'       => $daftarJaminan[1]['catatan'] ?? '',
+        'jenis_jaminan'   => $daftarJaminan[1]['jenis_jaminan'] ?? 'SIM',
+        'nomor_identitas' => $daftarJaminan[1]['nomor_identitas'] ?? '',
+        'catatan_jaminan' => $daftarJaminan[1]['catatan_jaminan'] ?? '',
     ],
     2 => [
-        'jenis_jaminan' => $daftarJaminan[2]['jenis_jaminan'] ?? 'KTM',
-        'no_identitas'  => $daftarJaminan[2]['no_identitas'] ?? '',
-        'catatan'       => $daftarJaminan[2]['catatan'] ?? '',
+        'jenis_jaminan'   => $daftarJaminan[2]['jenis_jaminan'] ?? 'KTM',
+        'nomor_identitas' => $daftarJaminan[2]['nomor_identitas'] ?? '',
+        'catatan_jaminan' => $daftarJaminan[2]['catatan_jaminan'] ?? '',
     ],
 ];
-$opsiJenisJaminan = ['KTP', 'SIM', 'KTM', 'STNK', 'Paspor', 'Kartu Pelajar', 'Lainnya'];
+$opsiJenisJaminan = ['SIM', 'KTM', 'STNK', 'Paspor', 'Kartu Pelajar', 'Lainnya'];
 
 $badgeStatusTrans = match ($statusTrans) {
     'menunggu_verifikasi' => 'badge-kuning',
@@ -227,7 +240,7 @@ require_once __DIR__ . '/../includes/header_admin.php';
             </span>
         </div>
         <p class="text-xs text-gray-500 mt-1">
-            Waktu Pemesanan: <strong><?= e(format_tanggal($transaksi['waktu_pemesanan'])) ?></strong>
+            Waktu Pemesanan: <strong><?= e(format_tanggal($transaksi['tanggal_waktu_pemesanan'])) ?></strong>
             <?php if (!empty($transaksi['nama_admin'])): ?>
                 · Diproses oleh Admin: <strong><?= e($transaksi['nama_admin']) ?></strong>
             <?php endif; ?>
@@ -284,7 +297,7 @@ require_once __DIR__ . '/../includes/header_admin.php';
             </div>
             <div class="flex justify-between py-1.5 border-b border-gray-100">
                 <span class="text-gray-400">No. Telepon / WA</span>
-                <span class="font-semibold text-gray-800"><?= e($transaksi['no_telepon']) ?></span>
+                <span class="font-semibold text-gray-800"><?= e($transaksi['nomor_telepon']) ?></span>
             </div>
             <div class="flex justify-between py-1.5">
                 <span class="text-gray-400">ID Penyewa</span>
@@ -298,17 +311,23 @@ require_once __DIR__ . '/../includes/header_admin.php';
         <h2 class="text-sm font-bold text-[#111111] uppercase tracking-wider mb-3">Jadwal Penyewaan</h2>
         <div class="space-y-2.5 text-xs">
             <div class="flex justify-between py-1.5 border-b border-gray-100">
-                <span class="text-gray-400">Mulai Sewa</span>
-                <span class="font-semibold text-gray-900"><?= e(format_tanggal($transaksi['waktu_mulai_sewa'])) ?></span>
+                <span class="text-gray-400">Rencana Ambil</span>
+                <span class="font-semibold text-gray-900"><?= e(format_tanggal($transaksi['tanggal_waktu_rencana_ambil'])) ?></span>
             </div>
+            <?php if (!empty($transaksi['tanggal_waktu_aktual_ambil'])): ?>
+                <div class="flex justify-between py-1.5 border-b border-gray-100">
+                    <span class="text-gray-400">Aktual Ambil</span>
+                    <span class="font-semibold text-emerald-700"><?= e(format_tanggal($transaksi['tanggal_waktu_aktual_ambil'])) ?></span>
+                </div>
+            <?php endif; ?>
             <div class="flex justify-between py-1.5 border-b border-gray-100">
                 <span class="text-gray-400">Rencana Kembali</span>
-                <span class="font-semibold text-gray-900"><?= e(format_tanggal($transaksi['waktu_rencana_kembali'])) ?></span>
+                <span class="font-semibold text-gray-900"><?= e(format_tanggal($transaksi['tanggal_waktu_rencana_kembali'])) ?></span>
             </div>
             <div class="flex justify-between py-1.5 border-b border-gray-100">
                 <span class="text-gray-400">Aktual Kembali</span>
                 <span class="font-semibold text-gray-900">
-                    <?= !empty($transaksi['waktu_aktual_kembali']) ? e(format_tanggal($transaksi['waktu_aktual_kembali'])) : '-' ?>
+                    <?= !empty($transaksi['tanggal_waktu_aktual_kembali']) ? e(format_tanggal($transaksi['tanggal_waktu_aktual_kembali'])) : '-' ?>
                 </span>
             </div>
             <div class="flex justify-between py-1">
@@ -324,7 +343,7 @@ require_once __DIR__ . '/../includes/header_admin.php';
         <div class="space-y-2.5 text-xs">
             <div class="flex justify-between py-1.5 border-b border-gray-100">
                 <span class="text-gray-400">Metode Pembayaran</span>
-                <span class="font-semibold text-gray-900"><?= e(ucfirst((string) $transaksi['jenis_pembayaran'])) ?></span>
+                <span class="font-semibold text-gray-900"><?= e(ucfirst((string) ($transaksi['metode_pembayaran'] ?? '-'))) ?></span>
             </div>
             <div class="flex justify-between py-1.5 border-b border-gray-100">
                 <span class="text-gray-400">Status Pembayaran</span>
@@ -335,8 +354,8 @@ require_once __DIR__ . '/../includes/header_admin.php';
             <div class="flex justify-between py-1.5 border-b border-gray-100 items-center">
                 <span class="text-gray-400">Bukti Pembayaran</span>
                 <span>
-                    <?php if (!empty($transaksi['bukti_pembayaran']) && $transaksi['bukti_pembayaran'] !== 'verifikasi_manual'): ?>
-                        <a href="<?= e(base_url($transaksi['bukti_pembayaran'])) ?>" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-bold text-blue-600 hover:text-blue-800 hover:underline">
+                    <?php if (!empty($transaksi['path_bukti_pembayaran'])): ?>
+                        <a href="<?= e(base_url($transaksi['path_bukti_pembayaran'])) ?>" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-bold text-blue-600 hover:text-blue-800 hover:underline">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
                             Periksa Bukti ↗
                         </a>
@@ -345,26 +364,36 @@ require_once __DIR__ . '/../includes/header_admin.php';
                     <?php endif; ?>
                 </span>
             </div>
-            <?php if ((float) $transaksi['nominal_denda'] > 0): ?>
+            <?php if ((float) $transaksi['total_denda_keterlambatan'] > 0): ?>
                 <div class="flex justify-between py-1.5 border-b border-gray-100">
                     <span class="text-gray-400">Denda Keterlambatan</span>
-                    <span class="font-semibold text-red-600"><?= e(format_rupiah($transaksi['nominal_denda'])) ?></span>
+                    <span class="font-semibold text-red-600"><?= e(format_rupiah($transaksi['total_denda_keterlambatan'])) ?></span>
                 </div>
             <?php endif; ?>
+            <?php if ((float) $transaksi['total_biaya_kerusakan'] > 0): ?>
+                <div class="flex justify-between py-1.5 border-b border-gray-100">
+                    <span class="text-gray-400">Biaya Kerusakan</span>
+                    <span class="font-semibold text-red-600"><?= e(format_rupiah($transaksi['total_biaya_kerusakan'])) ?></span>
+                </div>
+            <?php endif; ?>
+            <div class="flex justify-between py-1.5 border-b border-gray-100">
+                <span class="text-gray-400">Total Dibayar</span>
+                <span class="font-semibold text-emerald-700"><?= e(format_rupiah($transaksi['total_dibayar'])) ?></span>
+            </div>
             <div class="flex justify-between py-1.5 items-center">
                 <span class="text-gray-500 font-semibold">Total Tagihan</span>
                 <span class="text-base font-bold text-[#111111]"><?= e(format_rupiah($transaksi['total_tagihan'])) ?></span>
             </div>
-            <?php if (!empty($transaksi['bukti_pembayaran']) && $transaksi['bukti_pembayaran'] !== 'verifikasi_manual'): ?>
+            <?php if (!empty($transaksi['path_bukti_pembayaran'])): ?>
                 <?php
-                $ext = strtolower(pathinfo((string) $transaksi['bukti_pembayaran'], PATHINFO_EXTENSION));
+                $ext = strtolower(pathinfo((string) $transaksi['path_bukti_pembayaran'], PATHINFO_EXTENSION));
                 $isImg = in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true);
                 ?>
                 <?php if ($isImg): ?>
                     <div class="pt-2 border-t border-gray-100">
                         <span class="text-[11px] text-gray-400 block mb-1.5 font-medium">Pratinjau Bukti Transfer:</span>
-                        <a href="<?= e(base_url($transaksi['bukti_pembayaran'])) ?>" target="_blank" rel="noopener noreferrer" class="block group relative overflow-hidden rounded-xl border border-gray-200 bg-gray-50 max-h-36 flex items-center justify-center p-1">
-                            <img src="<?= e(base_url($transaksi['bukti_pembayaran'])) ?>" alt="Bukti Pembayaran" class="max-h-32 object-contain group-hover:scale-105 transition-transform duration-200">
+                        <a href="<?= e(base_url($transaksi['path_bukti_pembayaran'])) ?>" target="_blank" rel="noopener noreferrer" class="block group relative overflow-hidden rounded-xl border border-gray-200 bg-gray-50 max-h-36 flex items-center justify-center p-1">
+                            <img src="<?= e(base_url($transaksi['path_bukti_pembayaran'])) ?>" alt="Bukti Pembayaran" class="max-h-32 object-contain group-hover:scale-105 transition-transform duration-200">
                             <span class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-xs font-semibold gap-1">
                                 Buka Ukuran Asli ↗
                             </span>
@@ -403,39 +432,49 @@ require_once __DIR__ . '/../includes/header_admin.php';
                     <?php
                     $totalSubtotalBarang = 0.0;
                     foreach ($daftarBarang as $idx => $b):
-                        $totalSubtotalBarang += (float) $b['subtotal'];
+                        $totalSubtotalBarang += (float) $b['subtotal_sewa'];
+                        $durasiItem = (int) ($b['durasi_sewa_hari'] ?? $lamaHari);
                     ?>
                     <tr>
                         <td class="text-xs font-mono text-gray-500"><?= e((string) ($idx + 1)) ?></td>
                         <td>
                             <div class="font-semibold text-gray-900">
                                 <?= e($b['nama_barang']) ?>
-                                <?php if ((int) ($b['jumlah'] ?? 1) > 1): ?>
-                                    <span class="text-xs font-normal text-gray-500">(×<?= (int) $b['jumlah'] ?>)</span>
-                                <?php endif; ?>
                             </div>
-                            <div class="text-[11px] text-gray-400 font-mono">ID Barang #<?= e((string) $b['id_barang']) ?></div>
+                            <div class="text-[11px] text-gray-400 font-mono">
+                                <?= e($b['kode_barang']) ?> · ID #<?= e((string) $b['id_barang']) ?>
+                            </div>
                         </td>
                         <td class="text-xs text-gray-700"><?= e($b['nama_kategori']) ?></td>
-                        <td class="text-xs font-medium text-gray-800 whitespace-nowrap"><?= e(format_rupiah($b['harga_satuan'])) ?></td>
-                        <td class="text-xs text-gray-600 whitespace-nowrap"><?= e((string) $lamaHari) ?> hari</td>
-                        <td class="text-xs font-bold text-[#111111] text-right whitespace-nowrap"><?= e(format_rupiah($b['subtotal'])) ?></td>
+                        <td class="text-xs font-medium text-gray-800 whitespace-nowrap"><?= e(format_rupiah($b['harga_sewa_per_hari'])) ?></td>
+                        <td class="text-xs text-gray-600 whitespace-nowrap"><?= e((string) $durasiItem) ?> hari</td>
+                        <td class="text-xs font-bold text-[#111111] text-right whitespace-nowrap"><?= e(format_rupiah($b['subtotal_sewa'])) ?></td>
                     </tr>
                     <?php endforeach; ?>
                 <?php endif; ?>
             </tbody>
             <tfoot>
-                <?php if ((float) $transaksi['nominal_denda'] > 0): ?>
+                <?php if ((float) $transaksi['total_denda_keterlambatan'] > 0 || (float) $transaksi['total_biaya_kerusakan'] > 0): ?>
                     <tr class="border-t border-gray-200 bg-gray-50/60">
                         <td colspan="5" class="px-3 py-2 text-right text-xs font-semibold text-gray-600">Subtotal Sewa</td>
                         <td class="px-3 py-2 text-right text-xs font-bold text-gray-800"><?= e(format_rupiah($totalSubtotalBarang ?? 0)) ?></td>
                     </tr>
-                    <tr class="bg-red-50/50">
-                        <td colspan="5" class="px-3 py-2 text-right text-xs font-semibold text-red-700">
-                            Denda Keterlambatan <?= !empty($transaksi['keterangan_denda']) ? '(' . e($transaksi['keterangan_denda']) . ')' : '' ?>
-                        </td>
-                        <td class="px-3 py-2 text-right text-xs font-bold text-red-700"><?= e(format_rupiah($transaksi['nominal_denda'])) ?></td>
-                    </tr>
+                    <?php if ((float) $transaksi['total_denda_keterlambatan'] > 0): ?>
+                        <tr class="bg-red-50/50">
+                            <td colspan="5" class="px-3 py-2 text-right text-xs font-semibold text-red-700">
+                                Denda Keterlambatan <?= !empty($transaksi['keterangan_denda']) ? '(' . e($transaksi['keterangan_denda']) . ')' : '' ?>
+                            </td>
+                            <td class="px-3 py-2 text-right text-xs font-bold text-red-700"><?= e(format_rupiah($transaksi['total_denda_keterlambatan'])) ?></td>
+                        </tr>
+                    <?php endif; ?>
+                    <?php if ((float) $transaksi['total_biaya_kerusakan'] > 0): ?>
+                        <tr class="bg-red-50/50">
+                            <td colspan="5" class="px-3 py-2 text-right text-xs font-semibold text-red-700">
+                                Biaya Kerusakan
+                            </td>
+                            <td class="px-3 py-2 text-right text-xs font-bold text-red-700"><?= e(format_rupiah($transaksi['total_biaya_kerusakan'])) ?></td>
+                        </tr>
+                    <?php endif; ?>
                 <?php endif; ?>
                 <tr class="border-t-2 border-gray-300 bg-gray-50">
                     <td colspan="5" class="px-3 py-3 text-right text-xs font-bold text-[#111111] uppercase">Total Tagihan</td>
@@ -485,8 +524,8 @@ require_once __DIR__ . '/../includes/header_admin.php';
                                 <tr>
                                     <td class="text-xs font-mono text-gray-500"><?= e((string) ($i + 1)) ?></td>
                                     <td class="font-semibold text-xs text-gray-900"><?= e($jm['jenis_jaminan']) ?></td>
-                                    <td class="font-mono text-xs text-gray-800"><?= e($jm['no_identitas']) ?></td>
-                                    <td class="text-xs text-gray-600"><?= e($jm['catatan'] ?? '-') ?></td>
+                                    <td class="font-mono text-xs text-gray-800"><?= e($jm['nomor_identitas']) ?></td>
+                                    <td class="text-xs text-gray-600"><?= e($jm['catatan_jaminan'] ?? '-') ?></td>
                                     <td>
                                         <span class="badge <?= $jm['status_jaminan'] === 'dikembalikan' ? 'badge-selesai' : 'badge-aktif' ?>">
                                             <?= e(ucfirst((string) $jm['status_jaminan'])) ?>
@@ -524,23 +563,23 @@ require_once __DIR__ . '/../includes/header_admin.php';
                                readonly>
                     </div>
                     <div class="sm:col-span-5">
-                        <label for="no_identitas_0" class="form-label text-[11px]">Nomor Identitas (NIK) <span class="text-red-500">*</span></label>
+                        <label for="nomor_identitas_0" class="form-label text-[11px]">Nomor Identitas (NIK) <span class="text-red-500">*</span></label>
                         <input type="text"
-                               id="no_identitas_0"
-                               name="no_identitas[0]"
+                               id="nomor_identitas_0"
+                               name="nomor_identitas[0]"
                                maxlength="30"
-                               value="<?= e($barisFormJaminan[0]['no_identitas']) ?>"
+                               value="<?= e($barisFormJaminan[0]['nomor_identitas']) ?>"
                                placeholder="Nomor NIK KTP"
                                class="form-input"
                                <?= !$bolehSimpanJaminan ? 'disabled' : '' ?>
                                required>
                     </div>
                     <div class="sm:col-span-4">
-                        <label for="catatan_0" class="form-label text-[11px]">Catatan Kondisi</label>
+                        <label for="catatan_jaminan_0" class="form-label text-[11px]">Catatan Kondisi</label>
                         <input type="text"
-                               id="catatan_0"
-                               name="catatan[0]"
-                               value="<?= e($barisFormJaminan[0]['catatan']) ?>"
+                               id="catatan_jaminan_0"
+                               name="catatan_jaminan[0]"
+                               value="<?= e($barisFormJaminan[0]['catatan_jaminan']) ?>"
                                placeholder="Mis: KTP asli kondisi baik"
                                class="form-input"
                                <?= !$bolehSimpanJaminan ? 'disabled' : '' ?>>
@@ -569,23 +608,23 @@ require_once __DIR__ . '/../includes/header_admin.php';
                         </select>
                     </div>
                     <div class="sm:col-span-5">
-                        <label for="no_identitas_1" class="form-label text-[11px]">Nomor Identitas <span class="text-red-500">*</span></label>
+                        <label for="nomor_identitas_1" class="form-label text-[11px]">Nomor Identitas <span class="text-red-500">*</span></label>
                         <input type="text"
-                               id="no_identitas_1"
-                               name="no_identitas[1]"
+                               id="nomor_identitas_1"
+                               name="nomor_identitas[1]"
                                maxlength="30"
-                               value="<?= e($barisFormJaminan[1]['no_identitas']) ?>"
+                               value="<?= e($barisFormJaminan[1]['nomor_identitas']) ?>"
                                placeholder="Nomor SIM / KTM / lainnya"
                                class="form-input"
                                <?= !$bolehSimpanJaminan ? 'disabled' : '' ?>
                                required>
                     </div>
                     <div class="sm:col-span-4">
-                        <label for="catatan_1" class="form-label text-[11px]">Catatan Kondisi</label>
+                        <label for="catatan_jaminan_1" class="form-label text-[11px]">Catatan Kondisi</label>
                         <input type="text"
-                               id="catatan_1"
-                               name="catatan[1]"
-                               value="<?= e($barisFormJaminan[1]['catatan']) ?>"
+                               id="catatan_jaminan_1"
+                               name="catatan_jaminan[1]"
+                               value="<?= e($barisFormJaminan[1]['catatan_jaminan']) ?>"
                                placeholder="Opsional"
                                class="form-input"
                                <?= !$bolehSimpanJaminan ? 'disabled' : '' ?>>
@@ -614,23 +653,23 @@ require_once __DIR__ . '/../includes/header_admin.php';
                         </select>
                     </div>
                     <div class="sm:col-span-5">
-                        <label for="no_identitas_2" class="form-label text-[11px]">Nomor Identitas <span class="text-red-500">*</span></label>
+                        <label for="nomor_identitas_2" class="form-label text-[11px]">Nomor Identitas <span class="text-red-500">*</span></label>
                         <input type="text"
-                               id="no_identitas_2"
-                               name="no_identitas[2]"
+                               id="nomor_identitas_2"
+                               name="nomor_identitas[2]"
                                maxlength="30"
-                               value="<?= e($barisFormJaminan[2]['no_identitas']) ?>"
+                               value="<?= e($barisFormJaminan[2]['nomor_identitas']) ?>"
                                placeholder="Nomor SIM / KTM / lainnya"
                                class="form-input"
                                <?= !$bolehSimpanJaminan ? 'disabled' : '' ?>
                                required>
                     </div>
                     <div class="sm:col-span-4">
-                        <label for="catatan_2" class="form-label text-[11px]">Catatan Kondisi</label>
+                        <label for="catatan_jaminan_2" class="form-label text-[11px]">Catatan Kondisi</label>
                         <input type="text"
-                               id="catatan_2"
-                               name="catatan[2]"
-                               value="<?= e($barisFormJaminan[2]['catatan']) ?>"
+                               id="catatan_jaminan_2"
+                               name="catatan_jaminan[2]"
+                               value="<?= e($barisFormJaminan[2]['catatan_jaminan']) ?>"
                                placeholder="Opsional"
                                class="form-input"
                                <?= !$bolehSimpanJaminan ? 'disabled' : '' ?>>
@@ -790,7 +829,7 @@ require_once __DIR__ . '/../includes/header_admin.php';
 
         <!-- Catatan Bawah -->
         <div class="mt-6 pt-4 border-t border-gray-100 text-[11px] text-gray-400 leading-relaxed">
-            Catatan: Sistem database secara otomatis memeriksa stok barang pada rentang jadwal ketika status diubah menjadi <strong>Menunggu Diambil</strong> atau <strong>Disewa</strong>.
+            Catatan: Sistem database secara otomatis memeriksa ketersediaan unit fisik pada rentang jadwal ketika status diubah menjadi <strong>Menunggu Diambil</strong> atau <strong>Disewa</strong>.
         </div>
     </div>
 
@@ -887,7 +926,7 @@ require_once __DIR__ . '/../includes/header_admin.php';
         <h3 class="text-lg font-bold text-gray-900 mb-1">Pesanan Berhasil Disetujui!</h3>
         <p class="text-xs text-gray-500 mb-5 leading-relaxed">
             Kirimkan invoice resmi dan rincian pemesanan ke WhatsApp Customer: <br>
-            <strong class="text-gray-800"><?= e($waAutoKirim['nama_penyewa']) ?></strong> (<?= e($waAutoKirim['no_telepon']) ?>).
+            <strong class="text-gray-800"><?= e($waAutoKirim['nama_penyewa']) ?></strong> (<?= e($waAutoKirim['nomor_telepon']) ?>).
         </p>
 
         <div class="flex flex-col gap-2.5">

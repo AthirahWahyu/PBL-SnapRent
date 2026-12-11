@@ -21,7 +21,7 @@ $sekarang  = new DateTimeImmutable('now', $tzJakarta);
 $hariIni   = $sekarang->format('Y-m-d');
 
 /**
- * Bentuk jadwal SQL (waktu_mulai_sewa & waktu_rencana_kembali) dari Tanggal Ambil (Y-m-d) dan Durasi (hari).
+ * Bentuk jadwal SQL (tanggal_waktu_rencana_ambil & tanggal_waktu_rencana_kembali) dari Tanggal Ambil (Y-m-d) dan Durasi (hari).
  */
 $bentukJadwalDariDurasi = function (string $tanggalMulai, int $durasiHari) use ($tzJakarta, $sekarang, $hariIni): array {
     $durasiHari = max(1, min(60, $durasiHari));
@@ -99,14 +99,14 @@ if ($aksi === 'ubah_durasi_item') {
     ]);
 }
 
-// ── Validasi Barang untuk Mode Ubah Jumlah & Mode Tambah ──────────────────────
+// ── Validasi Unit Barang untuk Mode Tambah (Inventaris Per Unit Fisik v2) ─────
 $idBarang = ambil_int('id_barang', 'post');
 if ($idBarang === null) {
     kirim_json('error', 'ID peralatan tidak valid.');
 }
 
 $stmtBrg = $pdo->prepare('
-    SELECT id_barang, nama_barang, harga_sewa_per_hari, stok, status_barang
+    SELECT id_barang, kode_barang, nama_barang, harga_sewa_per_hari, status_barang
       FROM barang
      WHERE id_barang = :id
      LIMIT 1
@@ -118,15 +118,24 @@ if (!$barang) {
     kirim_json('error', 'Peralatan tidak ditemukan di katalog.');
 }
 
-if ($barang['status_barang'] !== 'aktif' || (int) $barang['stok'] < 1) {
-    kirim_json('error', 'Maaf, "' . $barang['nama_barang'] . '" sedang tidak aktif dan tidak dapat disewa.');
+if ($barang['status_barang'] !== 'aktif') {
+    kirim_json('error', 'Maaf, unit "' . $barang['nama_barang'] . '" (' . $barang['kode_barang'] . ') sedang tidak aktif dan tidak dapat disewa.');
 }
 
-// Tentukan jadwal sewa aktif untuk keranjang
-$tanggalMulaiKeranjang = (string) ($_SESSION['keranjang']['tanggal_mulai'] ?? '');
-$durasiHariKeranjang   = (int) ($_SESSION['keranjang']['hari'] ?? 0);
+// Ambil durasi hari & tanggal ambil jika dikirim spesifik dari form pop-up detail (misal: Pesan Langsung)
+$itemsSaatIni   = $_SESSION['keranjang']['items'] ?? [];
+$sudahDiKeranjang = isset($itemsSaatIni[$idBarang]);
+$durasiKirim    = isset($_POST['durasi_hari']) ? max(1, min(60, (int) $_POST['durasi_hari'])) : null;
+$durasiItemIni  = $durasiKirim ?? ($itemsSaatIni[$idBarang]['hari'] ?? 1);
 
-if ($tanggalMulaiKeranjang === '' || $durasiHariKeranjang < 1) {
+// Tentukan jadwal sewa aktif untuk keranjang
+$tanggalMulaiPost      = trim((string) ($_POST['tanggal_mulai'] ?? ''));
+$tanggalMulaiKeranjang = $tanggalMulaiPost !== ''
+    ? $tanggalMulaiPost
+    : (string) ($_SESSION['keranjang']['tanggal_mulai'] ?? '');
+$durasiHariKeranjang   = $durasiItemIni;
+
+if ($tanggalMulaiKeranjang === '') {
     $rawMulaiFilter   = trim((string) ($_POST['mulai'] ?? ($_SESSION['rentang_sewa']['mulai'] ?? '')));
     $rawSelesaiFilter = trim((string) ($_POST['selesai'] ?? ($_SESSION['rentang_sewa']['selesai'] ?? '')));
 
@@ -136,7 +145,10 @@ if ($tanggalMulaiKeranjang === '' || $durasiHariKeranjang < 1) {
             $dtS = new DateTimeImmutable($rawSelesaiFilter, $tzJakarta);
             if ($dtM->format('Y-m-d') >= $hariIni && $dtS > $dtM) {
                 $tanggalMulaiKeranjang = $dtM->format('Y-m-d');
-                $durasiHariKeranjang   = db_hitung_hari($pdo, $dtM->format('Y-m-d H:i:s'), $dtS->format('Y-m-d H:i:s'));
+                if ($durasiKirim === null) {
+                    $durasiItemIni       = db_hitung_hari($pdo, $dtM->format('Y-m-d H:i:s'), $dtS->format('Y-m-d H:i:s'));
+                    $durasiHariKeranjang = $durasiItemIni;
+                }
             }
         } catch (Exception) {
             // Gunakan default di bawah
@@ -158,80 +170,20 @@ if (!$jadwal['valid']) {
 
 $mulaiSql   = $jadwal['mulai_sql'];
 $selesaiSql = $jadwal['selesai_sql'];
-$sisaStok   = ambil_sisa_stok($pdo, $idBarang, $mulaiSql, $selesaiSql);
+$tersedia   = cek_unit_tersedia($pdo, $idBarang, $mulaiSql, $selesaiSql);
 
-// ── Mode B: Ubah Jumlah Unit Barang di Dalam Keranjang ────────────────────────
-if ($aksi === 'ubah_jumlah') {
-    $jumlahBaru = isset($_POST['jumlah']) ? (int) $_POST['jumlah'] : 1;
-
-    if ($jumlahBaru <= 0) {
-        unset($_SESSION['keranjang']['items'][$idBarang]);
-        if (empty($_SESSION['keranjang']['items'])) {
-            unset($_SESSION['keranjang']);
-        }
-        kirim_json('ok', [
-            'message'     => '"' . $barang['nama_barang'] . '" dihapus dari keranjang.',
-            'id_barang'   => $idBarang,
-            'jumlah_unit' => 0,
-            'jumlah_item' => hitung_item_keranjang(),
-        ]);
-    }
-
-    if ($sisaStok < 1) {
-        kirim_json('error', 'Maaf, "' . $barang['nama_barang'] . '" sedang tidak tersedia pada jadwal tersebut.');
-    }
-
-    if ($jumlahBaru > $sisaStok) {
-        kirim_json(
-            'error',
-            'Stok tersedia untuk "' . $barang['nama_barang'] . '" pada tanggal tersebut hanya ' . $sisaStok . ' unit.'
-        );
-    }
-
-    $_SESSION['keranjang']['items'][$idBarang] = [
-        'id_barang'    => $idBarang,
-        'jumlah'       => $jumlahBaru,
-        'waktu_tambah' => $_SESSION['keranjang']['items'][$idBarang]['waktu_tambah'] ?? time(),
-    ];
-
-    kirim_json('ok', [
-        'message'     => 'Jumlah "' . $barang['nama_barang'] . '" diperbarui menjadi ' . $jumlahBaru . ' unit.',
-        'id_barang'   => $idBarang,
-        'jumlah_unit' => $jumlahBaru,
-        'sisa_stok'   => $sisaStok,
-        'jumlah_item' => hitung_item_keranjang(),
-    ]);
-}
-
-// ── Mode C: Tambah Barang ke Keranjang (Bisa > 1 Unit Sesuai Sisa Stok) ───────
-$itemsSaatIni   = $_SESSION['keranjang']['items'] ?? [];
-$jumlahSekarang = isset($itemsSaatIni[$idBarang])
-    ? max(1, (int) ($itemsSaatIni[$idBarang]['jumlah'] ?? 1))
-    : 0;
-$tambahUnit     = max(1, (int) ($_POST['jumlah'] ?? 1));
-$jumlahTarget   = $jumlahSekarang + $tambahUnit;
-
-// Ambil durasi hari jika dikirim spesifik dari form pop-up detail (misal: Pesan Langsung)
-$durasiKirim    = isset($_POST['durasi_hari']) ? max(1, min(60, (int) $_POST['durasi_hari'])) : null;
-$durasiItemIni  = $durasiKirim ?? ($itemsSaatIni[$idBarang]['hari'] ?? 1);
-
-if ($sisaStok < 1) {
+if (!$tersedia) {
     kirim_json(
         'error',
-        'Maaf, "' . $barang['nama_barang'] . '" tidak tersedia (sudah dipesan/disewa) pada tanggal tersebut.'
+        'Maaf, unit "' . $barang['nama_barang'] . '" (' . $barang['kode_barang'] . ') tidak tersedia (sudah dipesan/disewa) pada jadwal tersebut.'
     );
 }
 
-if ($jumlahTarget > $sisaStok) {
-    if ($jumlahSekarang > 0) {
-        kirim_json(
-            'error',
-            'Stok tersedia untuk "' . $barang['nama_barang'] . '" hanya ' . $sisaStok . ' unit (di keranjang Anda sudah ada ' . $jumlahSekarang . ' unit).'
-        );
-    }
+// 1 baris barang = 1 unit fisik: bila sudah ada di keranjang tanpa perubahan durasi dari modal detail, beri info
+if ($sudahDiKeranjang && $durasiKirim === null) {
     kirim_json(
         'error',
-        'Stok tersedia untuk "' . $barang['nama_barang'] . '" hanya ' . $sisaStok . ' unit.'
+        'Unit "' . $barang['nama_barang'] . '" (' . $barang['kode_barang'] . ') sudah ada di keranjang Anda.'
     );
 }
 
@@ -240,14 +192,13 @@ if (empty($_SESSION['keranjang']) || !is_array($_SESSION['keranjang'])) {
 }
 
 $_SESSION['keranjang']['tanggal_mulai'] = $jadwal['tanggal_mulai'];
-$_SESSION['keranjang']['hari']          = max((int)($_SESSION['keranjang']['hari'] ?? 1), $durasiItemIni);
+$_SESSION['keranjang']['hari']          = max((int) ($_SESSION['keranjang']['hari'] ?? 1), $durasiItemIni);
 $_SESSION['keranjang']['mulai']         = $jadwal['mulai_sql'];
 $_SESSION['keranjang']['selesai']       = $jadwal['selesai_sql'];
 $_SESSION['keranjang']['mulai_input']   = $jadwal['mulai_input'];
 $_SESSION['keranjang']['selesai_input'] = $jadwal['selesai_input'];
 $_SESSION['keranjang']['items'][$idBarang] = [
     'id_barang'    => $idBarang,
-    'jumlah'       => $jumlahTarget,
     'hari'         => $durasiItemIni,
     'waktu_tambah' => $itemsSaatIni[$idBarang]['waktu_tambah'] ?? time(),
 ];
@@ -255,14 +206,12 @@ $_SESSION['keranjang']['items'][$idBarang] = [
 $jumlahItem = hitung_item_keranjang();
 
 kirim_json('ok', [
-    'message'     => $jumlahTarget > 1
-        ? '"' . $barang['nama_barang'] . '" ditambahkan (' . $jumlahTarget . ' unit di keranjang).'
-        : '"' . $barang['nama_barang'] . '" berhasil ditambahkan ke keranjang.',
+    'message'     => $sudahDiKeranjang
+        ? 'Durasi unit "' . $barang['nama_barang'] . '" (' . $barang['kode_barang'] . ') diperbarui di keranjang.'
+        : '"' . $barang['nama_barang'] . '" (' . $barang['kode_barang'] . ') berhasil ditambahkan ke keranjang.',
     'id_barang'   => $idBarang,
-    'jumlah_unit' => $jumlahTarget,
-    'sisa_stok'   => $sisaStok,
     'jumlah_item' => $jumlahItem,
-    'hari'        => $jadwal['hari'],
+    'hari'        => $durasiItemIni,
     'mulai'       => $jadwal['mulai_sql'],
     'selesai'     => $jadwal['selesai_sql'],
 ]);

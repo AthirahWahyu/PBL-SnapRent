@@ -17,15 +17,15 @@ if ($idBarang === null) {
     exit;
 }
 
-// Ambil rincian barang beserta kategori dan syarat jaminannya
+// Ambil rincian unit barang beserta kategori dan syarat jaminannya
 $stmt = $pdo->prepare('
     SELECT b.id_barang,
            b.id_kategori,
+           b.kode_barang,
            b.nama_barang,
-           b.foto_barang,
+           b.path_foto_barang,
            b.kondisi_fisik,
            b.harga_sewa_per_hari,
-           b.stok,
            b.status_barang,
            k.nama_kategori,
            k.syarat_jaminan
@@ -90,41 +90,33 @@ if ($rawMulai !== '' && $rawSelesai !== '') {
 }
 
 // ── Hitung Status Ketersediaan Memakai includes/ketersediaan.php ──────────────
-$statusAktifMaster = ($barang['status_barang'] === 'aktif' && (int) $barang['stok'] > 0);
+$statusAktifMaster = ($barang['status_barang'] === 'aktif');
 if ($rentangValid && $mulaiSql !== null && $selesaiSql !== null) {
-    $bentrok  = cek_bentrok_jadwal($pdo, $idBarang, $mulaiSql, $selesaiSql);
-    $sisaStok = ambil_sisa_stok($pdo, $idBarang, $mulaiSql, $selesaiSql);
-    $tersedia = ($statusAktifMaster && !$bentrok && $sisaStok > 0);
+    $tersedia = $statusAktifMaster && cek_unit_tersedia($pdo, $idBarang, $mulaiSql, $selesaiSql);
 } else {
-    // Tanpa filter rentang waktu: periksa ketersediaan saat ini
+    // Tanpa filter rentang waktu: periksa ketersediaan unit saat ini
     $sekarangSql = $sekarang->format('Y-m-d H:i:s');
     $besokSql    = $sekarang->modify('+1 day')->format('Y-m-d H:i:s');
-    $sisaStok    = $statusAktifMaster ? ambil_sisa_stok($pdo, $idBarang, $sekarangSql, $besokSql) : 0;
-    $tersedia    = ($statusAktifMaster && $sisaStok > 0);
+    $tersedia    = $statusAktifMaster && cek_unit_tersedia($pdo, $idBarang, $sekarangSql, $besokSql);
 }
 
-// ── Cek Kondisi Keranjang Saat Ini (Mendukung > 1 Unit Sesuai Sisa Stok) ─────
-$itemsKeranjang    = $_SESSION['keranjang']['items'] ?? [];
-$jumlahDiKeranjang = isset($itemsKeranjang[$idBarang])
-    ? max(1, (int) ($itemsKeranjang[$idBarang]['jumlah'] ?? 1))
-    : 0;
-$sisaBisaDitambah  = max(0, $sisaStok - $jumlahDiKeranjang);
+// ── Cek Kondisi Keranjang Saat Ini (1 baris barang = 1 unit fisik unik) ───────
+$itemsKeranjang   = $_SESSION['keranjang']['items'] ?? [];
+$sudahDiKeranjang = isset($itemsKeranjang[$idBarang]);
 
 $bolehTambah    = false;
 $alasanNonaktif = null;
 
 if (!$statusAktifMaster) {
-    $alasanNonaktif = 'Peralatan ini sedang dalam perawatan (' . $barang['status_barang'] . ') dan belum dapat disewa.';
-} elseif (!$tersedia || $sisaStok < 1) {
-    $alasanNonaktif = 'Maaf, peralatan ini sudah dipesan/disewa seluruh stoknya pada rentang waktu yang dipilih.';
-} elseif ($sisaBisaDitambah < 1) {
-    $alasanNonaktif = 'Seluruh sisa stok tersedia (' . $sisaStok . ' unit) untuk peralatan ini sudah berada di dalam keranjang Anda.';
+    $alasanNonaktif = 'Unit peralatan ini sedang dalam status "' . $barang['status_barang'] . '" dan belum dapat disewa.';
+} elseif (!$tersedia) {
+    $alasanNonaktif = 'Maaf, unit peralatan ini sudah dipesan/disewa pada rentang waktu yang dipilih.';
 } else {
     $bolehTambah = true;
 }
 
 // ── Foto Barang atau Placeholder ──────────────────────────────────────────────
-$fotoRel      = resolusi_foto_barang($barang['foto_barang'] ?? null, $barang['nama_barang'] ?? null, $pdo, $idBarang);
+$fotoRel      = resolusi_foto_barang($barang['path_foto_barang'] ?? null, $barang['nama_barang'] ?? null, $pdo, $idBarang);
 $adaFotoFisik = ($fotoRel !== '');
 $urlFoto      = $adaFotoFisik ? base_url($fotoRel) : '';
 
@@ -197,11 +189,11 @@ if ($kondisiTeks === '') {
             </p>
         </div>
 
-        <!-- Info Stok & Perkiraan Biaya (Bila Filter Tanggal Sedang Dipilih) -->
+        <!-- Info Kode Unit & Status di Keranjang -->
         <div class="text-xs text-gray-600 font-medium flex flex-wrap items-center gap-2">
-            <span>Stok tersisa : <strong class="text-[#111111]"><?= (int) $sisaStok ?> produk</strong></span>
-            <?php if ($jumlahDiKeranjang > 0): ?>
-                <span class="badge badge-disetujui">Di keranjang: <?= (int) $jumlahDiKeranjang ?> unit</span>
+            <span>Kode Unit : <strong class="font-mono text-[#111111]"><?= e($barang['kode_barang']) ?></strong></span>
+            <?php if ($sudahDiKeranjang): ?>
+                <span class="badge badge-disetujui">Sudah di keranjang</span>
             <?php endif; ?>
         </div>
 
@@ -277,16 +269,16 @@ if ($kondisiTeks === '') {
                     data-aksi="pesan-langsung"
                     data-id="<?= $idBarang ?>"
                     <?= !$bolehTambah ? 'disabled' : '' ?>>
-                <?= (!$bolehTambah && $jumlahDiKeranjang > 0) ? 'Stok Maksimal di Keranjang' : 'Pesan Sekarang' ?>
+                <?= $sudahDiKeranjang ? 'Lanjut Checkout Unit Ini' : 'Pesan Sekarang' ?>
             </button>
 
             <button type="button"
                     class="btn-ikon-keranjang"
                     data-aksi="tambah-keranjang"
                     data-id="<?= $idBarang ?>"
-                    <?= !$bolehTambah ? 'disabled' : '' ?>
+                    <?= (!$bolehTambah || $sudahDiKeranjang) ? 'disabled' : '' ?>
                     aria-label="Tambah <?= e($barang['nama_barang']) ?> ke keranjang"
-                    title="<?= $bolehTambah ? 'Tambah ke keranjang' : e($alasanNonaktif ?? 'Tidak dapat ditambahkan') ?>">
+                    title="<?= $sudahDiKeranjang ? 'Unit sudah di keranjang' : ($bolehTambah ? 'Tambah ke keranjang' : e($alasanNonaktif ?? 'Tidak dapat ditambahkan')) ?>">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round"
                           d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 00-16.536-1.84M7.5 14.25L5.106 5.272M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z"/>

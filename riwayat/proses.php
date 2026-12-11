@@ -203,9 +203,9 @@ if ($sudahMencari) {
     if (!empty($kandidatWa)) {
         $phWa        = implode(',', array_fill(0, count($kandidatWa), '?'));
         $stmtPenyewa = $pdo->prepare("
-            SELECT id_penyewa, nama_penyewa, no_telepon
+            SELECT id_penyewa, nama_penyewa, nomor_telepon
               FROM penyewa
-             WHERE no_telepon IN ($phWa)
+             WHERE nomor_telepon IN ($phWa)
              LIMIT 1
         ");
         $stmtPenyewa->execute($kandidatWa);
@@ -225,23 +225,21 @@ if ($sudahMencari) {
             $stmtTrx = $pdo->prepare("
                 SELECT t.id_transaksi,
                        t.nomor_transaksi,
-                       t.waktu_pemesanan,
-                       t.waktu_mulai_sewa,
-                       t.waktu_rencana_kembali,
-                       t.waktu_aktual_kembali,
-                       t.jenis_pembayaran,
-                       t.skema_pembayaran,
+                       t.tanggal_waktu_pemesanan,
+                       t.tanggal_waktu_rencana_ambil,
+                       t.tanggal_waktu_aktual_ambil,
+                       t.tanggal_waktu_rencana_kembali,
+                       t.tanggal_waktu_aktual_kembali,
                        t.status_pembayaran,
                        t.status_transaksi,
                        t.total_tagihan,
-                       t.nominal_bayar_awal,
-                       t.jumlah_dibayar,
-                       t.nominal_denda,
-                       t.biaya_kerusakan
+                       t.total_dibayar,
+                       t.total_denda_keterlambatan,
+                       t.total_biaya_kerusakan
                   FROM transaksi t
                  WHERE t.id_penyewa = ?
                  $sqlWhereStatus
-                 ORDER BY t.waktu_pemesanan DESC, t.id_transaksi DESC
+                 ORDER BY t.tanggal_waktu_pemesanan DESC, t.id_transaksi DESC
             ");
             $stmtTrx->execute($paramsTrx);
             $daftarTrx = $stmtTrx->fetchAll(PDO::FETCH_ASSOC);
@@ -251,13 +249,14 @@ if ($sudahMencari) {
                 $phTrx      = implode(',', array_fill(0, count($idsTrx), '?'));
                 $stmtDetail = $pdo->prepare("
                     SELECT dt.id_transaksi,
-                           dt.jumlah,
-                           dt.subtotal,
+                           dt.durasi_sewa_hari,
+                           dt.subtotal_sewa,
+                           b.kode_barang,
                            b.nama_barang
                       FROM detail_transaksi dt
                       JOIN barang b ON b.id_barang = dt.id_barang
                      WHERE dt.id_transaksi IN ($phTrx)
-                     ORDER BY b.nama_barang ASC
+                     ORDER BY b.nama_barang ASC, b.kode_barang ASC
                 ");
                 $stmtDetail->execute($idsTrx);
                 foreach ($stmtDetail->fetchAll(PDO::FETCH_ASSOC) as $det) {
