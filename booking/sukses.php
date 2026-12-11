@@ -116,7 +116,7 @@ require_once __DIR__ . '/../includes/header.php';
     <div class="wadah-pelanggan max-w-3xl mx-auto nota-cetak-wadah">
 
         <!-- Kartu Utama Bukti Pemesanan -->
-        <div class="checkout-section-card nota-cetak-kartu overflow-hidden">
+        <div id="kartuBuktiPesanan" class="checkout-section-card nota-cetak-kartu overflow-hidden">
 
             <!-- Banner Atas Sukses -->
             <div class="bg-emerald-50/70 border-b border-emerald-200/80 px-6 py-7 text-center nota-cetak-banner">
@@ -282,12 +282,12 @@ require_once __DIR__ . '/../includes/header.php';
                     </ol>
                 </div>
 
-                <!-- 5. Tombol Aksi (Cetak/Simpan & Kembali ke Katalog) -->
+                <!-- 5. Tombol Aksi (Unduh PDF & Kembali ke Katalog) -->
                 <div class="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 no-print sembunyikan-saat-cetak">
                     <button type="button"
-                            onclick="window.print()"
+                            id="btnUnduhPdfBukti"
                             class="btn-sekunder w-full sm:w-auto justify-center py-2.5 px-5 text-xs">
-                        <i class="fa-solid fa-print"></i> Cetak / Simpan Bukti Pesanan
+                        <i class="fa-solid fa-file-pdf"></i> Unduh Bukti Pesanan (PDF)
                     </button>
 
                     <a href="<?= e(base_url('index.php')) ?>"
@@ -301,5 +301,52 @@ require_once __DIR__ . '/../includes/header.php';
 
     </div>
 </section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" defer></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const btnUnduh = document.getElementById('btnUnduhPdfBukti');
+    const kartuBukti = document.getElementById('kartuBuktiPesanan');
+    if (!btnUnduh || !kartuBukti) return;
+
+    const namaFilePdf = <?= json_encode('Bukti-Pesanan-' . preg_replace('/[^A-Za-z0-9_-]/', '', (string) $kodePesananSnp) . '.pdf') ?>;
+    const labelAwal = btnUnduh.innerHTML;
+
+    btnUnduh.addEventListener('click', async function () {
+        if (typeof html2pdf === 'undefined') {
+            window.print();
+            return;
+        }
+
+        const elemenTersembunyi = kartuBukti.querySelectorAll('.sembunyikan-saat-cetak');
+        btnUnduh.disabled = true;
+        btnUnduh.textContent = 'Menyiapkan PDF...';
+        elemenTersembunyi.forEach((el) => {
+            el.style.display = 'none';
+        });
+
+        try {
+            await html2pdf()
+                .set({
+                    margin: [8, 8, 8, 8],
+                    filename: namaFilePdf,
+                    image: { type: 'jpeg', quality: 0.98 },
+                    html2canvas: { scale: 2, useCORS: true, logging: false },
+                    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+                })
+                .from(kartuBukti)
+                .save();
+        } catch (err) {
+            window.print();
+        } finally {
+            elemenTersembunyi.forEach((el) => {
+                el.style.display = '';
+            });
+            btnUnduh.disabled = false;
+            btnUnduh.innerHTML = labelAwal;
+        }
+    });
+});
+</script>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

@@ -212,15 +212,29 @@ function render_kartu_produk_katalog(array $brg): string
     $namaKategori = $brg['nama_kategori'] ?? '';
     $hargaSewa    = format_rupiah($brg['harga_sewa_per_hari'] ?? 0);
     $tersedia     = !empty($brg['tersedia']);
+    $diKeranjang  = !empty($_SESSION['keranjang']['items'][$idBarang]);
     $fotoRel      = resolusi_foto_barang($brg['path_foto_barang'] ?? null, $namaBarang);
     $adaFotoFisik = ($fotoRel !== '');
     $urlFoto      = $adaFotoFisik ? base_url($fotoRel) : '';
 
+    $kelasKartu = 'kartu-produk';
+    if (!$tersedia) {
+        $kelasKartu .= ' kartu-produk--tidak-tersedia';
+    }
+    if ($diKeranjang) {
+        $kelasKartu .= ' kartu-produk--di-keranjang';
+    }
+
+    $judulTombolKeranjang = !$tersedia
+        ? 'Tidak tersedia pada jadwal ini'
+        : ($diKeranjang ? 'Sudah berada di keranjang' : 'Tambah ke keranjang');
+
     ob_start();
     ?>
-    <article class="kartu-produk <?= !$tersedia ? 'kartu-produk--tidak-tersedia' : '' ?>"
+    <article class="<?= e($kelasKartu) ?>"
              data-id-barang="<?= $idBarang ?>"
-             data-tersedia="<?= $tersedia ? '1' : '0' ?>">
+             data-tersedia="<?= $tersedia ? '1' : '0' ?>"
+             data-di-keranjang="<?= $diKeranjang ? '1' : '0' ?>">
         <!-- Foto Barang atau Ikon Kamera Pengganti -->
         <div class="kartu-produk__media">
             <?php if ($adaFotoFisik): ?>
@@ -277,9 +291,9 @@ function render_kartu_produk_katalog(array $brg): string
                     class="btn-ikon-keranjang"
                     data-id="<?= $idBarang ?>"
                     data-aksi="tambah-keranjang"
-                    <?= !$tersedia ? 'disabled' : '' ?>
+                    <?= (!$tersedia || $diKeranjang) ? 'disabled' : '' ?>
                     aria-label="Tambah <?= e($namaBarang) ?> ke keranjang"
-                    title="<?= $tersedia ? 'Tambah ke keranjang' : 'Tidak tersedia pada jadwal ini' ?>">
+                    title="<?= e($judulTombolKeranjang) ?>">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round"
                           d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 00-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 00-16.536-1.84M7.5 14.25L5.106 5.272M6 20.25a.75.75 0 11-1.5 0 .75.75 0 011.5 0zm12.75 0a.75.75 0 11-1.5 0 .75.75 0 011.5 0z"/>

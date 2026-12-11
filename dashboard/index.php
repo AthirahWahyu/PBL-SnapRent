@@ -133,9 +133,9 @@ require_once __DIR__ . '/../includes/header_admin.php';
                 </span>
             </a>
             <a href="<?= e(base_url('dashboard/index.php?tab=pesanan')) ?>"
-               class="px-3.5 py-1.5 rounded-full transition-all flex items-center gap-1.5 <?= $tab === 'pesanan' ? 'bg-black text-white shadow-sm' : 'text-gray-600 hover:text-black' ?>">
+               class="px-3.5 py-1.5 rounded-full transition-all flex items-center gap-1.5 <?= $tab === 'pesanan' ? 'bg-emerald-600 text-white shadow-sm' : 'text-gray-600 hover:text-emerald-600' ?>">
                 <span>📥 Pesanan Masuk</span>
-                <span id="badgeTabPesanan" class="text-[10px] px-1.5 py-0.2 rounded-full <?= $tab === 'pesanan' ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-700' ?>">
+                <span id="badgeTabPesanan" class="text-[10px] px-1.5 py-0.2 rounded-full <?= $tab === 'pesanan' ? 'bg-white/20 text-white' : ($counters_tab['pesanan'] > 0 ? 'bg-emerald-100 text-emerald-700 font-bold' : 'bg-gray-200 text-gray-700') ?>">
                     <?= $counters_tab['pesanan'] ?>
                 </span>
             </a>
@@ -187,9 +187,9 @@ require_once __DIR__ . '/../includes/header_admin.php';
                         $isKembali = !empty($r['is_wajib_kembali']);
 
                         $kelasBaris = match (true) {
-                            $level === 'merah' => 'bg-rose-50/70',
-                            $mendekati         => 'bg-amber-50/70',
-                            default            => 'border-b border-gray-100 hover:bg-gray-50/80',
+                            $level === 'merah' || $mendekati || $isKembali => 'bg-rose-50/80 border-b border-rose-100 hover:bg-rose-100/60',
+                            $st === 'menunggu_verifikasi'                 => 'bg-emerald-50/80 border-b border-emerald-100 hover:bg-emerald-100/60',
+                            default                                       => 'border-b border-gray-100 hover:bg-gray-50/80',
                         };
 
                         $kelasBadge = match ($st) {
