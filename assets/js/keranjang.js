@@ -252,6 +252,7 @@
     }
 
     window.SnapRent.perbaruiBadgeKeranjang(res.data.jumlah_item);
+    perbaruiStatusKartuKatalog(id, true);
 
     const dialogDetail = document.getElementById("dialogDetailProduk");
     if (dialogDetail && dialogDetail.open) {
@@ -272,6 +273,36 @@
     if (bukaKeranjangSetelahnya) {
       await bukaKeranjang(document.getElementById("btnBukaKeranjang"));
     }
+  }
+
+  /**
+   * Sinkronkan tampilan kartu katalog di halaman index saat barang ditambah/dihapus dari keranjang.
+   *
+   * @param {number|string} idBarang ID peralatan
+   * @param {boolean} diKeranjang Status apakah barang ada di keranjang
+   */
+  function perbaruiStatusKartuKatalog(idBarang, diKeranjang) {
+    const id = parseInt(idBarang, 10);
+    if (!id) return;
+
+    const kartuList = document.querySelectorAll(
+      `.kartu-produk[data-id-barang="${id}"]`,
+    );
+    kartuList.forEach((kartu) => {
+      kartu.classList.toggle("kartu-produk--di-keranjang", diKeranjang);
+      kartu.dataset.diKeranjang = diKeranjang ? "1" : "0";
+
+      const btnKeranjang = kartu.querySelector('[data-aksi="tambah-keranjang"]');
+      if (btnKeranjang) {
+        const tersedia = kartu.dataset.tersedia === "1";
+        btnKeranjang.disabled = !tersedia || diKeranjang;
+        btnKeranjang.title = !tersedia
+          ? "Tidak tersedia pada jadwal ini"
+          : diKeranjang
+            ? "Sudah berada di keranjang"
+            : "Tambah ke keranjang";
+      }
+    });
   }
 
   /**
@@ -303,6 +334,7 @@
     }
 
     window.SnapRent.perbaruiBadgeKeranjang(res.data.jumlah_item);
+    perbaruiStatusKartuKatalog(id, false);
     window.SnapRent.toast(
       res.data.message || "Barang dihapus dari keranjang.",
       "info",
@@ -334,6 +366,11 @@
     }
 
     window.SnapRent.perbaruiBadgeKeranjang(0);
+    document
+      .querySelectorAll('.kartu-produk[data-di-keranjang="1"]')
+      .forEach((kartu) => {
+        perbaruiStatusKartuKatalog(kartu.dataset.idBarang, false);
+      });
     window.SnapRent.toast(res.data.message || "Keranjang dikosongkan.", "info");
     await muatIsiKeranjang();
   }

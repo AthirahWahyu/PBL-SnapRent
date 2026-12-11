@@ -397,7 +397,7 @@ require_once __DIR__ . '/../includes/header.php';
                             Transfer Bank
                         </div>
                         <p class="text-xs text-gray-600 mt-0.5 m-0">
-                            Transfer ke rekening resmi BCA SnapRent dan unggah bukti transfer.
+                            Transfer ke rekening resmi BRI SnapRent dan unggah bukti transfer.
                         </p>
                     </div>
                 </label>
@@ -431,13 +431,13 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-white border border-gray-200 shadow-sm">
                     <div>
-                        <span class="block text-[10px] uppercase font-bold text-gray-400 tracking-wider">Bank BCA (Kode: 014)</span>
-                        <span class="font-mono font-extrabold text-base sm:text-lg text-[#111111] tracking-wider select-all">8120-4459-10</span>
-                        <span class="block text-gray-600 text-xs mt-0.5">a.n. <strong>SnapRent Official</strong></span>
+                        <span class="block text-[10px] uppercase font-bold text-gray-400 tracking-wider">Bank BRI (Kode: 002)</span>
+                        <span class="font-mono font-extrabold text-base sm:text-lg text-[#111111] tracking-wider select-all">3884 0101 5548 531</span>
+                        <span class="block text-gray-600 text-xs mt-0.5">a.n. <strong>Rafi' Denia Akmalludien</strong></span>
                     </div>
                     <button type="button"
                             id="btnSalinRekening"
-                            data-salin="8120445910"
+                            data-salin="388401015548531"
                             class="btn-sekunder text-xs py-2 px-3 self-start sm:self-auto flex items-center gap-1.5">
                         <svg class="w-3.5 h-3.5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>

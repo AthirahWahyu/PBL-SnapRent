@@ -204,7 +204,7 @@ require_once __DIR__ . '/includes/header.php';
             </summary>
             <div class="akordeon-konten space-y-2">
                 <p class="m-0">
-                    A: Kami menyediakan metode pembayaran non-tunai melalui <strong>Transfer Bank (BCA)</strong> dan <strong>QRIS</strong>.
+                    A: Kami menyediakan metode pembayaran non-tunai melalui <strong>Transfer Bank (BRI)</strong> dan <strong>QRIS</strong>.
                 </p>
                 <p class="m-0 text-gray-700">
                     Saat checkout di website, Anda dapat memilih skema <strong>Lunas (100%)</strong> atau <strong>DP 50%</strong> (sisa dilunasi saat pengambilan alat). Anda wajib mengunggah file bukti transfer/struk QRIS. Seluruh pembayaran akan <strong>diverifikasi secara manual</strong> oleh Admin toko sebelum unit kamera diserahkan.

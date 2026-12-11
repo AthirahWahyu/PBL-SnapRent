@@ -635,6 +635,17 @@ body {
     background-color: #fafafa;
 }
 
+.kartu-produk--di-keranjang {
+    background-color: #e5e7eb;
+    border-color: #d1d5db;
+    opacity: 0.85;
+}
+
+.kartu-produk--di-keranjang .kartu-produk__media {
+    filter: grayscale(100%);
+    opacity: 0.75;
+}
+
 .kartu-produk__kategori {
     display: inline-block;
     font-size: 0.6875rem;

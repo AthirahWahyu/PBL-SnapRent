@@ -183,11 +183,11 @@
         // Tombol Salin Nomor Rekening
         if (btnSalin) {
             btnSalin.addEventListener('click', function () {
-                const rek = btnSalin.dataset.salin || '8120445910';
+                const rek = btnSalin.dataset.salin || '388401015548531';
                 if (navigator.clipboard && navigator.clipboard.writeText) {
                     navigator.clipboard.writeText(rek).then(function () {
                         if (window.SnapRent && window.SnapRent.toast) {
-                            window.SnapRent.toast('Nomor rekening BCA (' + rek + ') berhasil disalin!', 'sukses');
+                            window.SnapRent.toast('Nomor rekening BRI (' + rek + ') berhasil disalin!', 'sukses');
                         } else {
                             alert('Nomor rekening disalin: ' + rek);
                         }

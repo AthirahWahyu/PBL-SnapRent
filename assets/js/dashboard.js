@@ -51,9 +51,12 @@
 
         tbody.innerHTML = listHariIni.map((r, idx) => {
             const st = String(r.status_transaksi || '');
-            const kelasBaris = r.level_reminder === 'merah'
-                ? 'bg-rose-50/70'
-                : (r.mendekati_batas ? 'bg-amber-50/70' : 'border-b border-gray-100 hover:bg-gray-50/80');
+            const isHarusKembali = r.level_reminder === 'merah' || Boolean(r.mendekati_batas) || Boolean(r.is_wajib_kembali);
+            const kelasBaris = isHarusKembali
+                ? 'bg-rose-50/80 border-b border-rose-100 hover:bg-rose-100/60'
+                : (st === 'menunggu_verifikasi'
+                    ? 'bg-emerald-50/80 border-b border-emerald-100 hover:bg-emerald-100/60'
+                    : 'border-b border-gray-100 hover:bg-gray-50/80');
             
             const kelasBadge = badgeMap[st] || 'badge-normal';
             const labelSt = st.replace(/_/g, ' ').charAt(0).toUpperCase() + st.replace(/_/g, ' ').slice(1);

@@ -244,6 +244,63 @@ require_once __DIR__ . '/../includes/header_admin.php';
             <?php if (!empty($transaksi['nama_admin'])): ?>
                 · Diproses oleh Admin: <strong><?= e($transaksi['nama_admin']) ?></strong>
             <?php endif; ?>
+
+<!-- Modal Pop-up Pratinjau Bukti Pembayaran (Dalam Tab yang Sama) -->
+<div id="modalBuktiPembayaran"
+     class="fixed inset-0 z-[9999] hidden items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+     onclick="if (event.target === this) tutupModalBuktiPembayaran();">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
+            <h3 class="text-sm font-bold text-[#111111]">Bukti Pembayaran</h3>
+            <button type="button"
+                    onclick="tutupModalBuktiPembayaran()"
+                    class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center text-base font-bold cursor-pointer"
+                    aria-label="Tutup pratinjau">&times;</button>
+        </div>
+        <div id="wadahIsiBuktiPembayaran" class="p-4 bg-gray-50 flex-1 overflow-auto flex items-center justify-center min-h-[260px]"></div>
+    </div>
+</div>
+
+<script>
+    function bukaModalBuktiPembayaran(url, isGambar) {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal || !wadah || !url) return;
+
+        wadah.innerHTML = '';
+        if (isGambar) {
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = 'Bukti Pembayaran';
+            img.className = 'max-w-full max-h-[75vh] object-contain rounded-lg shadow-sm';
+            wadah.appendChild(img);
+        } else {
+            const frame = document.createElement('iframe');
+            frame.src = url;
+            frame.title = 'Bukti Pembayaran';
+            frame.className = 'w-full h-[75vh] rounded-lg border border-gray-200 bg-white';
+            wadah.appendChild(frame);
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function tutupModalBuktiPembayaran() {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        if (wadah) wadah.innerHTML = '';
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            tutupModalBuktiPembayaran();
+        }
+    });
+</script>
         </p>
     </div>
 
@@ -269,13 +326,184 @@ require_once __DIR__ . '/../includes/header_admin.php';
                     <span>Ingatkan Pengembalian WA</span>
                 </a>
             <?php endif; ?>
+
+<!-- Modal Pop-up Pratinjau Bukti Pembayaran (Dalam Tab yang Sama) -->
+<div id="modalBuktiPembayaran"
+     class="fixed inset-0 z-[9999] hidden items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+     onclick="if (event.target === this) tutupModalBuktiPembayaran();">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
+            <h3 class="text-sm font-bold text-[#111111]">Bukti Pembayaran</h3>
+            <button type="button"
+                    onclick="tutupModalBuktiPembayaran()"
+                    class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center text-base font-bold cursor-pointer"
+                    aria-label="Tutup pratinjau">&times;</button>
+        </div>
+        <div id="wadahIsiBuktiPembayaran" class="p-4 bg-gray-50 flex-1 overflow-auto flex items-center justify-center min-h-[260px]"></div>
+    </div>
+</div>
+
+<script>
+    function bukaModalBuktiPembayaran(url, isGambar) {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal || !wadah || !url) return;
+
+        wadah.innerHTML = '';
+        if (isGambar) {
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = 'Bukti Pembayaran';
+            img.className = 'max-w-full max-h-[75vh] object-contain rounded-lg shadow-sm';
+            wadah.appendChild(img);
+        } else {
+            const frame = document.createElement('iframe');
+            frame.src = url;
+            frame.title = 'Bukti Pembayaran';
+            frame.className = 'w-full h-[75vh] rounded-lg border border-gray-200 bg-white';
+            wadah.appendChild(frame);
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function tutupModalBuktiPembayaran() {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        if (wadah) wadah.innerHTML = '';
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            tutupModalBuktiPembayaran();
+        }
+    });
+</script>
         <?php endif; ?>
+
+<!-- Modal Pop-up Pratinjau Bukti Pembayaran (Dalam Tab yang Sama) -->
+<div id="modalBuktiPembayaran"
+     class="fixed inset-0 z-[9999] hidden items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+     onclick="if (event.target === this) tutupModalBuktiPembayaran();">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
+            <h3 class="text-sm font-bold text-[#111111]">Bukti Pembayaran</h3>
+            <button type="button"
+                    onclick="tutupModalBuktiPembayaran()"
+                    class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center text-base font-bold cursor-pointer"
+                    aria-label="Tutup pratinjau">&times;</button>
+        </div>
+        <div id="wadahIsiBuktiPembayaran" class="p-4 bg-gray-50 flex-1 overflow-auto flex items-center justify-center min-h-[260px]"></div>
+    </div>
+</div>
+
+<script>
+    function bukaModalBuktiPembayaran(url, isGambar) {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal || !wadah || !url) return;
+
+        wadah.innerHTML = '';
+        if (isGambar) {
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = 'Bukti Pembayaran';
+            img.className = 'max-w-full max-h-[75vh] object-contain rounded-lg shadow-sm';
+            wadah.appendChild(img);
+        } else {
+            const frame = document.createElement('iframe');
+            frame.src = url;
+            frame.title = 'Bukti Pembayaran';
+            frame.className = 'w-full h-[75vh] rounded-lg border border-gray-200 bg-white';
+            wadah.appendChild(frame);
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function tutupModalBuktiPembayaran() {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        if (wadah) wadah.innerHTML = '';
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            tutupModalBuktiPembayaran();
+        }
+    });
+</script>
         <?php if ($statusTrans === 'disewa'): ?>
             <a href="<?= e(base_url('pengembalian/kembali.php?id=' . $idTransaksi . ($refAsal ? '&ref=' . urlencode($refAsal) : ''))) ?>"
                class="btn-utama">
                 ↩ Proses Pengembalian Barang
             </a>
         <?php endif; ?>
+
+<!-- Modal Pop-up Pratinjau Bukti Pembayaran (Dalam Tab yang Sama) -->
+<div id="modalBuktiPembayaran"
+     class="fixed inset-0 z-[9999] hidden items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+     onclick="if (event.target === this) tutupModalBuktiPembayaran();">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
+            <h3 class="text-sm font-bold text-[#111111]">Bukti Pembayaran</h3>
+            <button type="button"
+                    onclick="tutupModalBuktiPembayaran()"
+                    class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center text-base font-bold cursor-pointer"
+                    aria-label="Tutup pratinjau">&times;</button>
+        </div>
+        <div id="wadahIsiBuktiPembayaran" class="p-4 bg-gray-50 flex-1 overflow-auto flex items-center justify-center min-h-[260px]"></div>
+    </div>
+</div>
+
+<script>
+    function bukaModalBuktiPembayaran(url, isGambar) {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal || !wadah || !url) return;
+
+        wadah.innerHTML = '';
+        if (isGambar) {
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = 'Bukti Pembayaran';
+            img.className = 'max-w-full max-h-[75vh] object-contain rounded-lg shadow-sm';
+            wadah.appendChild(img);
+        } else {
+            const frame = document.createElement('iframe');
+            frame.src = url;
+            frame.title = 'Bukti Pembayaran';
+            frame.className = 'w-full h-[75vh] rounded-lg border border-gray-200 bg-white';
+            wadah.appendChild(frame);
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function tutupModalBuktiPembayaran() {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        if (wadah) wadah.innerHTML = '';
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            tutupModalBuktiPembayaran();
+        }
+    });
+</script>
         <a href="<?= e($urlKembaliDaftar) ?>" class="btn-sekunder">
             <?= $labelKembaliDaftar ?>
         </a>
@@ -320,6 +548,63 @@ require_once __DIR__ . '/../includes/header_admin.php';
                     <span class="font-semibold text-emerald-700"><?= e(format_tanggal($transaksi['tanggal_waktu_aktual_ambil'])) ?></span>
                 </div>
             <?php endif; ?>
+
+<!-- Modal Pop-up Pratinjau Bukti Pembayaran (Dalam Tab yang Sama) -->
+<div id="modalBuktiPembayaran"
+     class="fixed inset-0 z-[9999] hidden items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+     onclick="if (event.target === this) tutupModalBuktiPembayaran();">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
+            <h3 class="text-sm font-bold text-[#111111]">Bukti Pembayaran</h3>
+            <button type="button"
+                    onclick="tutupModalBuktiPembayaran()"
+                    class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center text-base font-bold cursor-pointer"
+                    aria-label="Tutup pratinjau">&times;</button>
+        </div>
+        <div id="wadahIsiBuktiPembayaran" class="p-4 bg-gray-50 flex-1 overflow-auto flex items-center justify-center min-h-[260px]"></div>
+    </div>
+</div>
+
+<script>
+    function bukaModalBuktiPembayaran(url, isGambar) {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal || !wadah || !url) return;
+
+        wadah.innerHTML = '';
+        if (isGambar) {
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = 'Bukti Pembayaran';
+            img.className = 'max-w-full max-h-[75vh] object-contain rounded-lg shadow-sm';
+            wadah.appendChild(img);
+        } else {
+            const frame = document.createElement('iframe');
+            frame.src = url;
+            frame.title = 'Bukti Pembayaran';
+            frame.className = 'w-full h-[75vh] rounded-lg border border-gray-200 bg-white';
+            wadah.appendChild(frame);
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function tutupModalBuktiPembayaran() {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        if (wadah) wadah.innerHTML = '';
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            tutupModalBuktiPembayaran();
+        }
+    });
+</script>
             <div class="flex justify-between py-1.5 border-b border-gray-100">
                 <span class="text-gray-400">Rencana Kembali</span>
                 <span class="font-semibold text-gray-900"><?= e(format_tanggal($transaksi['tanggal_waktu_rencana_kembali'])) ?></span>
@@ -355,13 +640,77 @@ require_once __DIR__ . '/../includes/header_admin.php';
                 <span class="text-gray-400">Bukti Pembayaran</span>
                 <span>
                     <?php if (!empty($transaksi['path_bukti_pembayaran'])): ?>
-                        <a href="<?= e(base_url($transaksi['path_bukti_pembayaran'])) ?>" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-bold text-blue-600 hover:text-blue-800 hover:underline">
+                        <?php
+                        $urlBukti = base_url($transaksi['path_bukti_pembayaran']);
+                        $extBukti = strtolower(pathinfo((string) $transaksi['path_bukti_pembayaran'], PATHINFO_EXTENSION));
+                        $isImgBukti = in_array($extBukti, ['jpg', 'jpeg', 'png', 'webp'], true);
+                        ?>
+                        <button type="button"
+                                onclick="bukaModalBuktiPembayaran(<?= e(json_encode($urlBukti)) ?>, <?= $isImgBukti ? 'true' : 'false' ?>)"
+                                class="inline-flex items-center gap-1 font-bold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-                            Periksa Bukti ↗
-                        </a>
+                            Periksa Bukti
+                        </button>
                     <?php else: ?>
                         <span class="text-gray-400 italic">Belum ada file</span>
                     <?php endif; ?>
+
+<!-- Modal Pop-up Pratinjau Bukti Pembayaran (Dalam Tab yang Sama) -->
+<div id="modalBuktiPembayaran"
+     class="fixed inset-0 z-[9999] hidden items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+     onclick="if (event.target === this) tutupModalBuktiPembayaran();">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
+            <h3 class="text-sm font-bold text-[#111111]">Bukti Pembayaran</h3>
+            <button type="button"
+                    onclick="tutupModalBuktiPembayaran()"
+                    class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center text-base font-bold cursor-pointer"
+                    aria-label="Tutup pratinjau">&times;</button>
+        </div>
+        <div id="wadahIsiBuktiPembayaran" class="p-4 bg-gray-50 flex-1 overflow-auto flex items-center justify-center min-h-[260px]"></div>
+    </div>
+</div>
+
+<script>
+    function bukaModalBuktiPembayaran(url, isGambar) {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal || !wadah || !url) return;
+
+        wadah.innerHTML = '';
+        if (isGambar) {
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = 'Bukti Pembayaran';
+            img.className = 'max-w-full max-h-[75vh] object-contain rounded-lg shadow-sm';
+            wadah.appendChild(img);
+        } else {
+            const frame = document.createElement('iframe');
+            frame.src = url;
+            frame.title = 'Bukti Pembayaran';
+            frame.className = 'w-full h-[75vh] rounded-lg border border-gray-200 bg-white';
+            wadah.appendChild(frame);
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function tutupModalBuktiPembayaran() {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        if (wadah) wadah.innerHTML = '';
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            tutupModalBuktiPembayaran();
+        }
+    });
+</script>
                 </span>
             </div>
             <?php if ((float) $transaksi['total_denda_keterlambatan'] > 0): ?>
@@ -370,12 +719,126 @@ require_once __DIR__ . '/../includes/header_admin.php';
                     <span class="font-semibold text-red-600"><?= e(format_rupiah($transaksi['total_denda_keterlambatan'])) ?></span>
                 </div>
             <?php endif; ?>
+
+<!-- Modal Pop-up Pratinjau Bukti Pembayaran (Dalam Tab yang Sama) -->
+<div id="modalBuktiPembayaran"
+     class="fixed inset-0 z-[9999] hidden items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+     onclick="if (event.target === this) tutupModalBuktiPembayaran();">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
+            <h3 class="text-sm font-bold text-[#111111]">Bukti Pembayaran</h3>
+            <button type="button"
+                    onclick="tutupModalBuktiPembayaran()"
+                    class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center text-base font-bold cursor-pointer"
+                    aria-label="Tutup pratinjau">&times;</button>
+        </div>
+        <div id="wadahIsiBuktiPembayaran" class="p-4 bg-gray-50 flex-1 overflow-auto flex items-center justify-center min-h-[260px]"></div>
+    </div>
+</div>
+
+<script>
+    function bukaModalBuktiPembayaran(url, isGambar) {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal || !wadah || !url) return;
+
+        wadah.innerHTML = '';
+        if (isGambar) {
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = 'Bukti Pembayaran';
+            img.className = 'max-w-full max-h-[75vh] object-contain rounded-lg shadow-sm';
+            wadah.appendChild(img);
+        } else {
+            const frame = document.createElement('iframe');
+            frame.src = url;
+            frame.title = 'Bukti Pembayaran';
+            frame.className = 'w-full h-[75vh] rounded-lg border border-gray-200 bg-white';
+            wadah.appendChild(frame);
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function tutupModalBuktiPembayaran() {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        if (wadah) wadah.innerHTML = '';
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            tutupModalBuktiPembayaran();
+        }
+    });
+</script>
             <?php if ((float) $transaksi['total_biaya_kerusakan'] > 0): ?>
                 <div class="flex justify-between py-1.5 border-b border-gray-100">
                     <span class="text-gray-400">Biaya Kerusakan</span>
                     <span class="font-semibold text-red-600"><?= e(format_rupiah($transaksi['total_biaya_kerusakan'])) ?></span>
                 </div>
             <?php endif; ?>
+
+<!-- Modal Pop-up Pratinjau Bukti Pembayaran (Dalam Tab yang Sama) -->
+<div id="modalBuktiPembayaran"
+     class="fixed inset-0 z-[9999] hidden items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+     onclick="if (event.target === this) tutupModalBuktiPembayaran();">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
+            <h3 class="text-sm font-bold text-[#111111]">Bukti Pembayaran</h3>
+            <button type="button"
+                    onclick="tutupModalBuktiPembayaran()"
+                    class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center text-base font-bold cursor-pointer"
+                    aria-label="Tutup pratinjau">&times;</button>
+        </div>
+        <div id="wadahIsiBuktiPembayaran" class="p-4 bg-gray-50 flex-1 overflow-auto flex items-center justify-center min-h-[260px]"></div>
+    </div>
+</div>
+
+<script>
+    function bukaModalBuktiPembayaran(url, isGambar) {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal || !wadah || !url) return;
+
+        wadah.innerHTML = '';
+        if (isGambar) {
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = 'Bukti Pembayaran';
+            img.className = 'max-w-full max-h-[75vh] object-contain rounded-lg shadow-sm';
+            wadah.appendChild(img);
+        } else {
+            const frame = document.createElement('iframe');
+            frame.src = url;
+            frame.title = 'Bukti Pembayaran';
+            frame.className = 'w-full h-[75vh] rounded-lg border border-gray-200 bg-white';
+            wadah.appendChild(frame);
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function tutupModalBuktiPembayaran() {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        if (wadah) wadah.innerHTML = '';
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            tutupModalBuktiPembayaran();
+        }
+    });
+</script>
             <div class="flex justify-between py-1.5 border-b border-gray-100">
                 <span class="text-gray-400">Total Dibayar</span>
                 <span class="font-semibold text-emerald-700"><?= e(format_rupiah($transaksi['total_dibayar'])) ?></span>
@@ -392,15 +855,131 @@ require_once __DIR__ . '/../includes/header_admin.php';
                 <?php if ($isImg): ?>
                     <div class="pt-2 border-t border-gray-100">
                         <span class="text-[11px] text-gray-400 block mb-1.5 font-medium">Pratinjau Bukti Transfer:</span>
-                        <a href="<?= e(base_url($transaksi['path_bukti_pembayaran'])) ?>" target="_blank" rel="noopener noreferrer" class="block group relative overflow-hidden rounded-xl border border-gray-200 bg-gray-50 max-h-36 flex items-center justify-center p-1">
+                        <button type="button"
+                                onclick="bukaModalBuktiPembayaran(<?= e(json_encode(base_url($transaksi['path_bukti_pembayaran']))) ?>, true)"
+                                class="w-full block group relative overflow-hidden rounded-xl border border-gray-200 bg-gray-50 max-h-36 flex items-center justify-center p-1 cursor-pointer">
                             <img src="<?= e(base_url($transaksi['path_bukti_pembayaran'])) ?>" alt="Bukti Pembayaran" class="max-h-32 object-contain group-hover:scale-105 transition-transform duration-200">
                             <span class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-xs font-semibold gap-1">
-                                Buka Ukuran Asli ↗
+                                Lihat Ukuran Asli
                             </span>
-                        </a>
+                        </button>
                     </div>
                 <?php endif; ?>
+
+<!-- Modal Pop-up Pratinjau Bukti Pembayaran (Dalam Tab yang Sama) -->
+<div id="modalBuktiPembayaran"
+     class="fixed inset-0 z-[9999] hidden items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+     onclick="if (event.target === this) tutupModalBuktiPembayaran();">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
+            <h3 class="text-sm font-bold text-[#111111]">Bukti Pembayaran</h3>
+            <button type="button"
+                    onclick="tutupModalBuktiPembayaran()"
+                    class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center text-base font-bold cursor-pointer"
+                    aria-label="Tutup pratinjau">&times;</button>
+        </div>
+        <div id="wadahIsiBuktiPembayaran" class="p-4 bg-gray-50 flex-1 overflow-auto flex items-center justify-center min-h-[260px]"></div>
+    </div>
+</div>
+
+<script>
+    function bukaModalBuktiPembayaran(url, isGambar) {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal || !wadah || !url) return;
+
+        wadah.innerHTML = '';
+        if (isGambar) {
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = 'Bukti Pembayaran';
+            img.className = 'max-w-full max-h-[75vh] object-contain rounded-lg shadow-sm';
+            wadah.appendChild(img);
+        } else {
+            const frame = document.createElement('iframe');
+            frame.src = url;
+            frame.title = 'Bukti Pembayaran';
+            frame.className = 'w-full h-[75vh] rounded-lg border border-gray-200 bg-white';
+            wadah.appendChild(frame);
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function tutupModalBuktiPembayaran() {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        if (wadah) wadah.innerHTML = '';
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            tutupModalBuktiPembayaran();
+        }
+    });
+</script>
             <?php endif; ?>
+
+<!-- Modal Pop-up Pratinjau Bukti Pembayaran (Dalam Tab yang Sama) -->
+<div id="modalBuktiPembayaran"
+     class="fixed inset-0 z-[9999] hidden items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+     onclick="if (event.target === this) tutupModalBuktiPembayaran();">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
+            <h3 class="text-sm font-bold text-[#111111]">Bukti Pembayaran</h3>
+            <button type="button"
+                    onclick="tutupModalBuktiPembayaran()"
+                    class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center text-base font-bold cursor-pointer"
+                    aria-label="Tutup pratinjau">&times;</button>
+        </div>
+        <div id="wadahIsiBuktiPembayaran" class="p-4 bg-gray-50 flex-1 overflow-auto flex items-center justify-center min-h-[260px]"></div>
+    </div>
+</div>
+
+<script>
+    function bukaModalBuktiPembayaran(url, isGambar) {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal || !wadah || !url) return;
+
+        wadah.innerHTML = '';
+        if (isGambar) {
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = 'Bukti Pembayaran';
+            img.className = 'max-w-full max-h-[75vh] object-contain rounded-lg shadow-sm';
+            wadah.appendChild(img);
+        } else {
+            const frame = document.createElement('iframe');
+            frame.src = url;
+            frame.title = 'Bukti Pembayaran';
+            frame.className = 'w-full h-[75vh] rounded-lg border border-gray-200 bg-white';
+            wadah.appendChild(frame);
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function tutupModalBuktiPembayaran() {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        if (wadah) wadah.innerHTML = '';
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            tutupModalBuktiPembayaran();
+        }
+    });
+</script>
         </div>
     </div>
 
@@ -452,6 +1031,63 @@ require_once __DIR__ . '/../includes/header_admin.php';
                     </tr>
                     <?php endforeach; ?>
                 <?php endif; ?>
+
+<!-- Modal Pop-up Pratinjau Bukti Pembayaran (Dalam Tab yang Sama) -->
+<div id="modalBuktiPembayaran"
+     class="fixed inset-0 z-[9999] hidden items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+     onclick="if (event.target === this) tutupModalBuktiPembayaran();">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
+            <h3 class="text-sm font-bold text-[#111111]">Bukti Pembayaran</h3>
+            <button type="button"
+                    onclick="tutupModalBuktiPembayaran()"
+                    class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center text-base font-bold cursor-pointer"
+                    aria-label="Tutup pratinjau">&times;</button>
+        </div>
+        <div id="wadahIsiBuktiPembayaran" class="p-4 bg-gray-50 flex-1 overflow-auto flex items-center justify-center min-h-[260px]"></div>
+    </div>
+</div>
+
+<script>
+    function bukaModalBuktiPembayaran(url, isGambar) {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal || !wadah || !url) return;
+
+        wadah.innerHTML = '';
+        if (isGambar) {
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = 'Bukti Pembayaran';
+            img.className = 'max-w-full max-h-[75vh] object-contain rounded-lg shadow-sm';
+            wadah.appendChild(img);
+        } else {
+            const frame = document.createElement('iframe');
+            frame.src = url;
+            frame.title = 'Bukti Pembayaran';
+            frame.className = 'w-full h-[75vh] rounded-lg border border-gray-200 bg-white';
+            wadah.appendChild(frame);
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function tutupModalBuktiPembayaran() {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        if (wadah) wadah.innerHTML = '';
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            tutupModalBuktiPembayaran();
+        }
+    });
+</script>
             </tbody>
             <tfoot>
                 <?php if ((float) $transaksi['total_denda_keterlambatan'] > 0 || (float) $transaksi['total_biaya_kerusakan'] > 0): ?>
@@ -467,6 +1103,63 @@ require_once __DIR__ . '/../includes/header_admin.php';
                             <td class="px-3 py-2 text-right text-xs font-bold text-red-700"><?= e(format_rupiah($transaksi['total_denda_keterlambatan'])) ?></td>
                         </tr>
                     <?php endif; ?>
+
+<!-- Modal Pop-up Pratinjau Bukti Pembayaran (Dalam Tab yang Sama) -->
+<div id="modalBuktiPembayaran"
+     class="fixed inset-0 z-[9999] hidden items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+     onclick="if (event.target === this) tutupModalBuktiPembayaran();">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
+            <h3 class="text-sm font-bold text-[#111111]">Bukti Pembayaran</h3>
+            <button type="button"
+                    onclick="tutupModalBuktiPembayaran()"
+                    class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center text-base font-bold cursor-pointer"
+                    aria-label="Tutup pratinjau">&times;</button>
+        </div>
+        <div id="wadahIsiBuktiPembayaran" class="p-4 bg-gray-50 flex-1 overflow-auto flex items-center justify-center min-h-[260px]"></div>
+    </div>
+</div>
+
+<script>
+    function bukaModalBuktiPembayaran(url, isGambar) {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal || !wadah || !url) return;
+
+        wadah.innerHTML = '';
+        if (isGambar) {
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = 'Bukti Pembayaran';
+            img.className = 'max-w-full max-h-[75vh] object-contain rounded-lg shadow-sm';
+            wadah.appendChild(img);
+        } else {
+            const frame = document.createElement('iframe');
+            frame.src = url;
+            frame.title = 'Bukti Pembayaran';
+            frame.className = 'w-full h-[75vh] rounded-lg border border-gray-200 bg-white';
+            wadah.appendChild(frame);
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function tutupModalBuktiPembayaran() {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        if (wadah) wadah.innerHTML = '';
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            tutupModalBuktiPembayaran();
+        }
+    });
+</script>
                     <?php if ((float) $transaksi['total_biaya_kerusakan'] > 0): ?>
                         <tr class="bg-red-50/50">
                             <td colspan="5" class="px-3 py-2 text-right text-xs font-semibold text-red-700">
@@ -475,7 +1168,121 @@ require_once __DIR__ . '/../includes/header_admin.php';
                             <td class="px-3 py-2 text-right text-xs font-bold text-red-700"><?= e(format_rupiah($transaksi['total_biaya_kerusakan'])) ?></td>
                         </tr>
                     <?php endif; ?>
+
+<!-- Modal Pop-up Pratinjau Bukti Pembayaran (Dalam Tab yang Sama) -->
+<div id="modalBuktiPembayaran"
+     class="fixed inset-0 z-[9999] hidden items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+     onclick="if (event.target === this) tutupModalBuktiPembayaran();">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
+            <h3 class="text-sm font-bold text-[#111111]">Bukti Pembayaran</h3>
+            <button type="button"
+                    onclick="tutupModalBuktiPembayaran()"
+                    class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center text-base font-bold cursor-pointer"
+                    aria-label="Tutup pratinjau">&times;</button>
+        </div>
+        <div id="wadahIsiBuktiPembayaran" class="p-4 bg-gray-50 flex-1 overflow-auto flex items-center justify-center min-h-[260px]"></div>
+    </div>
+</div>
+
+<script>
+    function bukaModalBuktiPembayaran(url, isGambar) {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal || !wadah || !url) return;
+
+        wadah.innerHTML = '';
+        if (isGambar) {
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = 'Bukti Pembayaran';
+            img.className = 'max-w-full max-h-[75vh] object-contain rounded-lg shadow-sm';
+            wadah.appendChild(img);
+        } else {
+            const frame = document.createElement('iframe');
+            frame.src = url;
+            frame.title = 'Bukti Pembayaran';
+            frame.className = 'w-full h-[75vh] rounded-lg border border-gray-200 bg-white';
+            wadah.appendChild(frame);
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function tutupModalBuktiPembayaran() {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        if (wadah) wadah.innerHTML = '';
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            tutupModalBuktiPembayaran();
+        }
+    });
+</script>
                 <?php endif; ?>
+
+<!-- Modal Pop-up Pratinjau Bukti Pembayaran (Dalam Tab yang Sama) -->
+<div id="modalBuktiPembayaran"
+     class="fixed inset-0 z-[9999] hidden items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+     onclick="if (event.target === this) tutupModalBuktiPembayaran();">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
+            <h3 class="text-sm font-bold text-[#111111]">Bukti Pembayaran</h3>
+            <button type="button"
+                    onclick="tutupModalBuktiPembayaran()"
+                    class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center text-base font-bold cursor-pointer"
+                    aria-label="Tutup pratinjau">&times;</button>
+        </div>
+        <div id="wadahIsiBuktiPembayaran" class="p-4 bg-gray-50 flex-1 overflow-auto flex items-center justify-center min-h-[260px]"></div>
+    </div>
+</div>
+
+<script>
+    function bukaModalBuktiPembayaran(url, isGambar) {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal || !wadah || !url) return;
+
+        wadah.innerHTML = '';
+        if (isGambar) {
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = 'Bukti Pembayaran';
+            img.className = 'max-w-full max-h-[75vh] object-contain rounded-lg shadow-sm';
+            wadah.appendChild(img);
+        } else {
+            const frame = document.createElement('iframe');
+            frame.src = url;
+            frame.title = 'Bukti Pembayaran';
+            frame.className = 'w-full h-[75vh] rounded-lg border border-gray-200 bg-white';
+            wadah.appendChild(frame);
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function tutupModalBuktiPembayaran() {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        if (wadah) wadah.innerHTML = '';
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            tutupModalBuktiPembayaran();
+        }
+    });
+</script>
                 <tr class="border-t-2 border-gray-300 bg-gray-50">
                     <td colspan="5" class="px-3 py-3 text-right text-xs font-bold text-[#111111] uppercase">Total Tagihan</td>
                     <td class="px-3 py-3 text-right text-sm font-bold text-[#111111]"><?= e(format_rupiah($transaksi['total_tagihan'])) ?></td>
@@ -542,6 +1349,63 @@ require_once __DIR__ . '/../includes/header_admin.php';
                 Belum ada kartu jaminan yang tercatat untuk transaksi ini. Silakan catat 3 kartu identitas di bawah sebelum menyetujui pesanan.
             </div>
         <?php endif; ?>
+
+<!-- Modal Pop-up Pratinjau Bukti Pembayaran (Dalam Tab yang Sama) -->
+<div id="modalBuktiPembayaran"
+     class="fixed inset-0 z-[9999] hidden items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+     onclick="if (event.target === this) tutupModalBuktiPembayaran();">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
+            <h3 class="text-sm font-bold text-[#111111]">Bukti Pembayaran</h3>
+            <button type="button"
+                    onclick="tutupModalBuktiPembayaran()"
+                    class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center text-base font-bold cursor-pointer"
+                    aria-label="Tutup pratinjau">&times;</button>
+        </div>
+        <div id="wadahIsiBuktiPembayaran" class="p-4 bg-gray-50 flex-1 overflow-auto flex items-center justify-center min-h-[260px]"></div>
+    </div>
+</div>
+
+<script>
+    function bukaModalBuktiPembayaran(url, isGambar) {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal || !wadah || !url) return;
+
+        wadah.innerHTML = '';
+        if (isGambar) {
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = 'Bukti Pembayaran';
+            img.className = 'max-w-full max-h-[75vh] object-contain rounded-lg shadow-sm';
+            wadah.appendChild(img);
+        } else {
+            const frame = document.createElement('iframe');
+            frame.src = url;
+            frame.title = 'Bukti Pembayaran';
+            frame.className = 'w-full h-[75vh] rounded-lg border border-gray-200 bg-white';
+            wadah.appendChild(frame);
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function tutupModalBuktiPembayaran() {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        if (wadah) wadah.innerHTML = '';
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            tutupModalBuktiPembayaran();
+        }
+    });
+</script>
 
         <!-- Form Input / Perbarui 3 Baris Jaminan -->
         <form action="<?= e(base_url('transaksi/proses_jaminan.php')) ?>" method="POST" class="space-y-4">
@@ -752,6 +1616,63 @@ require_once __DIR__ . '/../includes/header_admin.php';
                     </div>
                 <?php endif; ?>
 
+<!-- Modal Pop-up Pratinjau Bukti Pembayaran (Dalam Tab yang Sama) -->
+<div id="modalBuktiPembayaran"
+     class="fixed inset-0 z-[9999] hidden items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+     onclick="if (event.target === this) tutupModalBuktiPembayaran();">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
+            <h3 class="text-sm font-bold text-[#111111]">Bukti Pembayaran</h3>
+            <button type="button"
+                    onclick="tutupModalBuktiPembayaran()"
+                    class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center text-base font-bold cursor-pointer"
+                    aria-label="Tutup pratinjau">&times;</button>
+        </div>
+        <div id="wadahIsiBuktiPembayaran" class="p-4 bg-gray-50 flex-1 overflow-auto flex items-center justify-center min-h-[260px]"></div>
+    </div>
+</div>
+
+<script>
+    function bukaModalBuktiPembayaran(url, isGambar) {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal || !wadah || !url) return;
+
+        wadah.innerHTML = '';
+        if (isGambar) {
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = 'Bukti Pembayaran';
+            img.className = 'max-w-full max-h-[75vh] object-contain rounded-lg shadow-sm';
+            wadah.appendChild(img);
+        } else {
+            const frame = document.createElement('iframe');
+            frame.src = url;
+            frame.title = 'Bukti Pembayaran';
+            frame.className = 'w-full h-[75vh] rounded-lg border border-gray-200 bg-white';
+            wadah.appendChild(frame);
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function tutupModalBuktiPembayaran() {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        if (wadah) wadah.innerHTML = '';
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            tutupModalBuktiPembayaran();
+        }
+    });
+</script>
+
                 <?php if ($statusTrans === 'disewa' && !$sudahLunas): ?>
                     <!-- Informasi Denda: Verifikasi di Halaman Pengembalian -->
                     <div class="p-4 rounded-2xl border border-amber-200 bg-amber-50/70">
@@ -769,6 +1690,63 @@ require_once __DIR__ . '/../includes/header_admin.php';
                         </div>
                     </div>
                 <?php endif; ?>
+
+<!-- Modal Pop-up Pratinjau Bukti Pembayaran (Dalam Tab yang Sama) -->
+<div id="modalBuktiPembayaran"
+     class="fixed inset-0 z-[9999] hidden items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+     onclick="if (event.target === this) tutupModalBuktiPembayaran();">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
+            <h3 class="text-sm font-bold text-[#111111]">Bukti Pembayaran</h3>
+            <button type="button"
+                    onclick="tutupModalBuktiPembayaran()"
+                    class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center text-base font-bold cursor-pointer"
+                    aria-label="Tutup pratinjau">&times;</button>
+        </div>
+        <div id="wadahIsiBuktiPembayaran" class="p-4 bg-gray-50 flex-1 overflow-auto flex items-center justify-center min-h-[260px]"></div>
+    </div>
+</div>
+
+<script>
+    function bukaModalBuktiPembayaran(url, isGambar) {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal || !wadah || !url) return;
+
+        wadah.innerHTML = '';
+        if (isGambar) {
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = 'Bukti Pembayaran';
+            img.className = 'max-w-full max-h-[75vh] object-contain rounded-lg shadow-sm';
+            wadah.appendChild(img);
+        } else {
+            const frame = document.createElement('iframe');
+            frame.src = url;
+            frame.title = 'Bukti Pembayaran';
+            frame.className = 'w-full h-[75vh] rounded-lg border border-gray-200 bg-white';
+            wadah.appendChild(frame);
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function tutupModalBuktiPembayaran() {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        if (wadah) wadah.innerHTML = '';
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            tutupModalBuktiPembayaran();
+        }
+    });
+</script>
 
                 <!-- Mulai Sewa / Serahkan Barang -->
                 <div class="p-4 rounded-2xl border <?= $bolehMulaiSewa ? 'border-gray-300 bg-white shadow-sm' : 'border-gray-100 bg-gray-50' ?>">
@@ -911,6 +1889,63 @@ require_once __DIR__ . '/../includes/header_admin.php';
 </script>
 <?php endif; ?>
 
+<!-- Modal Pop-up Pratinjau Bukti Pembayaran (Dalam Tab yang Sama) -->
+<div id="modalBuktiPembayaran"
+     class="fixed inset-0 z-[9999] hidden items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+     onclick="if (event.target === this) tutupModalBuktiPembayaran();">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
+            <h3 class="text-sm font-bold text-[#111111]">Bukti Pembayaran</h3>
+            <button type="button"
+                    onclick="tutupModalBuktiPembayaran()"
+                    class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center text-base font-bold cursor-pointer"
+                    aria-label="Tutup pratinjau">&times;</button>
+        </div>
+        <div id="wadahIsiBuktiPembayaran" class="p-4 bg-gray-50 flex-1 overflow-auto flex items-center justify-center min-h-[260px]"></div>
+    </div>
+</div>
+
+<script>
+    function bukaModalBuktiPembayaran(url, isGambar) {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal || !wadah || !url) return;
+
+        wadah.innerHTML = '';
+        if (isGambar) {
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = 'Bukti Pembayaran';
+            img.className = 'max-w-full max-h-[75vh] object-contain rounded-lg shadow-sm';
+            wadah.appendChild(img);
+        } else {
+            const frame = document.createElement('iframe');
+            frame.src = url;
+            frame.title = 'Bukti Pembayaran';
+            frame.className = 'w-full h-[75vh] rounded-lg border border-gray-200 bg-white';
+            wadah.appendChild(frame);
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function tutupModalBuktiPembayaran() {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        if (wadah) wadah.innerHTML = '';
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            tutupModalBuktiPembayaran();
+        }
+    });
+</script>
+
 <?php if ($waAutoKirim && !empty($waAutoKirim['link'])): ?>
 <!-- Modal Pop-up Kirim WA Otomatis Pasca Setujui (Diletakkan di luar kontainer flex utama agar overlay menutupi seluruh layar termasuk sidebar) -->
 <div id="modalWaInvoice" class="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fade-in">
@@ -960,3 +1995,60 @@ require_once __DIR__ . '/../includes/header_admin.php';
     });
 </script>
 <?php endif; ?>
+
+<!-- Modal Pop-up Pratinjau Bukti Pembayaran (Dalam Tab yang Sama) -->
+<div id="modalBuktiPembayaran"
+     class="fixed inset-0 z-[9999] hidden items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+     onclick="if (event.target === this) tutupModalBuktiPembayaran();">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
+            <h3 class="text-sm font-bold text-[#111111]">Bukti Pembayaran</h3>
+            <button type="button"
+                    onclick="tutupModalBuktiPembayaran()"
+                    class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center text-base font-bold cursor-pointer"
+                    aria-label="Tutup pratinjau">&times;</button>
+        </div>
+        <div id="wadahIsiBuktiPembayaran" class="p-4 bg-gray-50 flex-1 overflow-auto flex items-center justify-center min-h-[260px]"></div>
+    </div>
+</div>
+
+<script>
+    function bukaModalBuktiPembayaran(url, isGambar) {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal || !wadah || !url) return;
+
+        wadah.innerHTML = '';
+        if (isGambar) {
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = 'Bukti Pembayaran';
+            img.className = 'max-w-full max-h-[75vh] object-contain rounded-lg shadow-sm';
+            wadah.appendChild(img);
+        } else {
+            const frame = document.createElement('iframe');
+            frame.src = url;
+            frame.title = 'Bukti Pembayaran';
+            frame.className = 'w-full h-[75vh] rounded-lg border border-gray-200 bg-white';
+            wadah.appendChild(frame);
+        }
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+    }
+
+    function tutupModalBuktiPembayaran() {
+        const modal = document.getElementById('modalBuktiPembayaran');
+        const wadah = document.getElementById('wadahIsiBuktiPembayaran');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        if (wadah) wadah.innerHTML = '';
+    }
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            tutupModalBuktiPembayaran();
+        }
+    });
+</script>
