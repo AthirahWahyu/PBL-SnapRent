@@ -187,8 +187,8 @@ require_once __DIR__ . '/../includes/header_admin.php';
                         $isKembali = !empty($r['is_wajib_kembali']);
 
                         $kelasBaris = match (true) {
-                            $level === 'merah' || $mendekati || $isKembali => 'bg-rose-50/80 border-b border-rose-100 hover:bg-rose-100/60',
-                            $st === 'menunggu_verifikasi'                 => 'bg-emerald-50/80 border-b border-emerald-100 hover:bg-emerald-100/60',
+                            $level === 'merah' || $mendekati || $isKembali => 'bg-rose-100/70 border-l-4 border-l-rose-500 border-b border-rose-200 hover:bg-rose-100',
+                            $st === 'menunggu_verifikasi'                 => 'bg-emerald-100/80 border-l-4 border-l-emerald-500 border-b border-emerald-200 hover:bg-emerald-100',
                             default                                       => 'border-b border-gray-100 hover:bg-gray-50/80',
                         };
 
