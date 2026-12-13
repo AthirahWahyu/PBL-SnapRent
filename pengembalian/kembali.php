@@ -683,15 +683,24 @@ require_once __DIR__ . '/../includes/header_admin.php';
                 </div>
             </div>
 
-            <!-- Pengingat Kartu Identitas Jaminan -->
+            <!-- Checklist Kartu Identitas Jaminan -->
+            <?php
+            $totalJaminanDitahan = 0;
+            foreach ($jaminan as $jmCek) {
+                if (($jmCek['status_jaminan'] ?? '') !== 'dikembalikan') {
+                    $totalJaminanDitahan++;
+                }
+            }
+            ?>
             <div class="card-admin p-6">
-                <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center justify-between gap-2 mb-3">
                     <div>
-                        <h3 class="text-sm font-bold text-[#111111]">Pengingat Kartu Identitas Jaminan</h3>
-                        <p class="text-xs text-gray-500">Pastikan seluruh kartu fisik berikut dikembalikan kepada penyewa saat serah terima unit.</p>
+                        <h3 class="text-sm font-bold text-[#111111]">Checklist Kartu Identitas Jaminan</h3>
+                        <p class="text-xs text-gray-500">Klik setiap kartu satu per satu untuk memastikan fisik kartu sudah dikembalikan kepada penyewa.</p>
                     </div>
-                    <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-gray-100 text-[#111111]">
-                        <?= count($jaminan) ?> Kartu
+                    <span id="counter-jaminan-dicek"
+                          class="px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap <?= $totalJaminanDitahan > 0 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700' ?>">
+                        <?= $totalJaminanDitahan > 0 ? '0 / ' . $totalJaminanDitahan . ' Dicek' : count($jaminan) . ' Kartu Selesai' ?>
                     </span>
                 </div>
 
@@ -701,25 +710,44 @@ require_once __DIR__ . '/../includes/header_admin.php';
                     </div>
                 <?php else: ?>
                     <div class="space-y-2.5">
-                        <?php foreach ($jaminan as $idx => $jam): ?>
-                            <div class="p-3.5 rounded-xl bg-gray-50 border border-gray-200/80 flex items-center justify-between gap-3">
-                                <div class="flex items-center gap-3">
-                                    <span class="w-7 h-7 rounded-full bg-[#111111] text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
-                                        <?= $idx + 1 ?>
-                                    </span>
-                                    <div>
-                                        <div class="text-xs font-bold text-[#111111]">
-                                            <?= e($jam['jenis_jaminan']) ?> — <span class="font-mono"><?= e($jam['nomor_identitas']) ?></span>
+                        <?php foreach ($jaminan as $idx => $jam):
+                            $sudahKembaliJam = (($jam['status_jaminan'] ?? '') === 'dikembalikan');
+                        ?>
+                            <?php if ($sudahKembaliJam): ?>
+                                <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-3">
+                                    <div class="flex items-center gap-3">
+                                        <span class="w-7 h-7 rounded-full bg-emerald-600 text-white text-xs font-bold flex items-center justify-center flex-shrink-0">
+                                            ✓
+                                        </span>
+                                        <div>
+                                            <div class="text-xs font-bold text-[#111111]">
+                                                <?= e($jam['jenis_jaminan']) ?> — <span class="font-mono"><?= e($jam['nomor_identitas']) ?></span>
+                                            </div>
+                                            <?php if (!empty($jam['catatan_jaminan'])): ?>
+                                                <div class="text-[11px] text-gray-500 mt-0.5">Catatan: <?= e($jam['catatan_jaminan']) ?></div>
+                                            <?php endif; ?>
                                         </div>
-                                        <?php if (!empty($jam['catatan_jaminan'])): ?>
-                                            <div class="text-[11px] text-gray-500 mt-0.5">Catatan: <?= e($jam['catatan_jaminan']) ?></div>
-                                        <?php endif; ?>
                                     </div>
+                                    <span class="badge-status badge--selesai">Dikembalikan</span>
                                 </div>
-                                <span class="badge-status <?= $jam['status_jaminan'] === 'dikembalikan' ? 'badge--selesai' : 'badge--menunggu' ?>">
-                                    <?= e(ucfirst($jam['status_jaminan'])) ?>
-                                </span>
-                            </div>
+                            <?php else: ?>
+                                <label class="baris-cb-jaminan p-3.5 rounded-xl bg-gray-50 border border-gray-200/80 hover:border-gray-300 flex items-center justify-between gap-3 cursor-pointer transition-colors select-none">
+                                    <div class="flex items-center gap-3">
+                                        <input type="checkbox"
+                                               class="cb-jaminan-item w-4 h-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500 flex-shrink-0"
+                                               data-id-jaminan="<?= (int) $jam['id_jaminan'] ?>">
+                                        <div>
+                                            <div class="text-xs font-bold text-[#111111]">
+                                                <?= ($idx + 1) . '. ' . e($jam['jenis_jaminan']) ?> — <span class="font-mono"><?= e($jam['nomor_identitas']) ?></span>
+                                            </div>
+                                            <?php if (!empty($jam['catatan_jaminan'])): ?>
+                                                <div class="text-[11px] text-gray-500 mt-0.5">Catatan: <?= e($jam['catatan_jaminan']) ?></div>
+                                            <?php endif; ?>
+                                        </div>
+                                    </div>
+                                    <span class="label-status-jaminan badge-status badge--menunggu">Ditahan</span>
+                                </label>
+                            <?php endif; ?>
                         <?php endforeach; ?>
                     </div>
                 <?php endif; ?>
@@ -865,29 +893,66 @@ require_once __DIR__ . '/../includes/header_admin.php';
                     </label>
                 </div>
 
-                <!-- Checkbox Pengembalian Jaminan -->
+                <!-- Checkbox Terima Semua Barang Sekaligus -->
+                <label class="flex items-start gap-3 p-3.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 transition-colors <?= $jumlahBelumKembali > 0 ? 'cursor-pointer' : 'opacity-75 bg-emerald-50/40 border-emerald-200' ?> mb-3 select-none">
+                    <input type="checkbox"
+                           id="checkbox-terima-semua-barang"
+                           name="terima_semua_barang"
+                           value="1"
+                           <?= $jumlahBelumKembali === 0 ? 'checked disabled' : '' ?>
+                           class="mt-0.5 w-4 h-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500">
+                    <span class="text-xs">
+                        <strong class="block text-[#111111] font-semibold">Seluruh barang sudah diterima kembali</strong>
+                        <span class="text-gray-500">
+                            <?= $jumlahBelumKembali > 0
+                                ? 'Centang jika ' . (int) $jumlahBelumKembali . ' unit barang diterima bersamaan saat ini (atau klik "Terima Barang Ini" satu per satu di kiri).'
+                                : 'Seluruh unit barang pada transaksi ini sudah diterima kembali.' ?>
+                        </span>
+                    </span>
+                </label>
+
+                <!-- Checkbox Pengembalian Jaminan (Sinkron dengan Checklist per Kartu) -->
                 <label class="flex items-start gap-3 p-3.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 transition-colors cursor-pointer mb-5 select-none">
                     <input type="checkbox"
                            id="checkbox-kembalikan-jaminan"
                            name="kembalikan_jaminan"
                            value="1"
-                           checked
+                           <?= $totalJaminanDitahan === 0 ? 'checked' : '' ?>
                            class="mt-0.5 w-4 h-4 rounded border-gray-300 text-[#111111] focus:ring-[#111111]">
                     <span class="text-xs">
                         <strong class="block text-[#111111] font-semibold">Kartu identitas sudah dikembalikan ke penyewa</strong>
-                        <span class="text-gray-500">
-                            Ubah status seluruh kartu jaminan transaksi ini menjadi dikembalikan.
+                        <span class="text-gray-500" id="teks-status-cb-jaminan">
+                            <?= $totalJaminanDitahan > 0 ? 'Centang setiap kartu di sebelah kiri atau centang di sini untuk menandai seluruh kartu sudah dikembalikan.' : 'Seluruh kartu jaminan transaksi ini sudah ditandai dikembalikan.' ?>
                         </span>
                     </span>
                 </label>
 
+                <?php
+                $syaratBarangLengkap  = ($jumlahBelumKembali === 0);
+                $syaratJaminanLengkap = ($totalJaminanDitahan === 0);
+                $bolehSelesaikanAwal  = ($syaratBarangLengkap && $syaratJaminanLengkap);
+                $pesanKurangAwal      = [];
+                if (!$syaratBarangLengkap) {
+                    $pesanKurangAwal[] = $jumlahBelumKembali . ' unit barang belum diterima';
+                }
+                if (!$syaratJaminanLengkap) {
+                    $pesanKurangAwal[] = $totalJaminanDitahan . ' kartu jaminan belum dicek';
+                }
+                ?>
                 <button type="submit"
-                        class="btn-utama w-full py-3 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer">
+                        id="btn-selesaikan-pengembalian"
+                        data-belum-kembali="<?= (int) $jumlahBelumKembali ?>"
+                        <?= !$bolehSelesaikanAwal ? 'disabled' : '' ?>
+                        class="btn-utama w-full py-3 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
                     </svg>
                     <span>Selesaikan Seluruh Pengembalian</span>
                 </button>
+                <p id="info-syarat-selesaikan"
+                   class="text-[11px] mt-2 text-center <?= $bolehSelesaikanAwal ? 'hidden text-emerald-700' : 'text-amber-700 font-medium' ?>">
+                    <?= $bolehSelesaikanAwal ? '' : 'Belum bisa selesai: ' . e(implode(' dan ', $pesanKurangAwal)) . '.' ?>
+                </p>
             </form>
         </div>
 
@@ -1007,6 +1072,120 @@ require_once __DIR__ . '/../includes/header_admin.php';
                 updatePreview();
             });
         }
+
+        // Sinkronisasi checklist kartu jaminan per item dengan checkbox utama
+        const cbTerimaSemua = document.getElementById('checkbox-terima-semua-barang');
+        const listCbJaminan = Array.from(document.querySelectorAll('.cb-jaminan-item'));
+        const cbJaminanUtama = document.getElementById('checkbox-kembalikan-jaminan');
+        const counterJaminan = document.getElementById('counter-jaminan-dicek');
+        const teksStatusJaminan = document.getElementById('teks-status-cb-jaminan');
+        const btnSelesaikan = document.getElementById('btn-selesaikan-pengembalian');
+        const infoSyarat = document.getElementById('info-syarat-selesaikan');
+        const jumlahBelumKembali = btnSelesaikan ? parseInt(btnSelesaikan.dataset.belumKembali || '0', 10) : 0;
+
+        function perbaruiTombolSelesaikan() {
+            if (!btnSelesaikan) return;
+            const jaminanOk = !cbJaminanUtama || cbJaminanUtama.checked;
+            const barangOk = (jumlahBelumKembali === 0) || Boolean(cbTerimaSemua && cbTerimaSemua.checked);
+            const boleh = barangOk && jaminanOk;
+
+            btnSelesaikan.disabled = !boleh;
+            if (infoSyarat) {
+                if (boleh) {
+                    infoSyarat.textContent = '';
+                    infoSyarat.classList.add('hidden');
+                } else {
+                    const kurang = [];
+                    if (!barangOk) {
+                        kurang.push(jumlahBelumKembali + ' unit barang belum diterima');
+                    }
+                    if (!jaminanOk) {
+                        const sisaKartu = listCbJaminan.filter(function (cb) { return !cb.checked; }).length;
+                        kurang.push((sisaKartu > 0 ? sisaKartu : 'seluruh') + ' kartu jaminan belum dicek');
+                    }
+                    infoSyarat.textContent = 'Belum bisa selesai: ' + kurang.join(' dan ') + '.';
+                    infoSyarat.classList.remove('hidden');
+                }
+            }
+        }
+
+        function sinkronChecklistJaminan() {
+            if (!listCbJaminan.length) {
+                perbaruiTombolSelesaikan();
+                return;
+            }
+            let jumlahCek = 0;
+            listCbJaminan.forEach(function (cb) {
+                const baris = cb.closest('.baris-cb-jaminan');
+                const badge = baris ? baris.querySelector('.label-status-jaminan') : null;
+                if (cb.checked) {
+                    jumlahCek++;
+                    if (baris) {
+                        baris.classList.remove('bg-gray-50', 'border-gray-200/80');
+                        baris.classList.add('bg-emerald-50/70', 'border-emerald-300');
+                    }
+                    if (badge) {
+                        badge.textContent = 'Siap Dikembalikan';
+                        badge.classList.remove('badge--menunggu');
+                        badge.classList.add('badge--selesai');
+                    }
+                } else {
+                    if (baris) {
+                        baris.classList.add('bg-gray-50', 'border-gray-200/80');
+                        baris.classList.remove('bg-emerald-50/70', 'border-emerald-300');
+                    }
+                    if (badge) {
+                        badge.textContent = 'Ditahan';
+                        badge.classList.add('badge--menunggu');
+                        badge.classList.remove('badge--selesai');
+                    }
+                }
+            });
+
+            const semuaTercentang = jumlahCek === listCbJaminan.length;
+            if (cbJaminanUtama) {
+                cbJaminanUtama.checked = semuaTercentang;
+            }
+            if (counterJaminan) {
+                if (semuaTercentang) {
+                    counterJaminan.textContent = jumlahCek + ' / ' + listCbJaminan.length + ' Siap Dikembalikan';
+                    counterJaminan.classList.remove('bg-amber-100', 'text-amber-800');
+                    counterJaminan.classList.add('bg-emerald-100', 'text-emerald-700');
+                } else {
+                    counterJaminan.textContent = jumlahCek + ' / ' + listCbJaminan.length + ' Dicek';
+                    counterJaminan.classList.add('bg-amber-100', 'text-amber-800');
+                    counterJaminan.classList.remove('bg-emerald-100', 'text-emerald-700');
+                }
+            }
+            if (teksStatusJaminan) {
+                teksStatusJaminan.textContent = semuaTercentang
+                    ? 'Semua kartu sudah dicek dan akan diubah menjadi dikembalikan.'
+                    : 'Masih ada ' + (listCbJaminan.length - jumlahCek) + ' kartu belum dicek di sebelah kiri.';
+            }
+            perbaruiTombolSelesaikan();
+        }
+
+        listCbJaminan.forEach(function (cb) {
+            cb.addEventListener('change', sinkronChecklistJaminan);
+        });
+
+        if (cbJaminanUtama) {
+            cbJaminanUtama.addEventListener('change', function () {
+                if (listCbJaminan.length) {
+                    const target = cbJaminanUtama.checked;
+                    listCbJaminan.forEach(function (cb) {
+                        cb.checked = target;
+                    });
+                }
+                sinkronChecklistJaminan();
+            });
+        }
+
+        if (cbTerimaSemua) {
+            cbTerimaSemua.addEventListener('change', perbaruiTombolSelesaikan);
+        }
+
+        perbaruiTombolSelesaikan();
     })();
     </script>
 <?php endif; ?>
