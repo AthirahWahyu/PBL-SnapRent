@@ -123,45 +123,67 @@ $isDp50      = ($skemaBayar === 'dp_50');
 $sudahLunas  = ($statusBayar === 'lunas');
 $kodeOrder   = sprintf('#SR-%04d', $idTransaksi);
 
+// ── Cek kesesuaian tanggal pengambilan (Hari-H, zona Asia/Jakarta) ─────────
+$tzJakarta           = new DateTimeZone('Asia/Jakarta');
+$hariIniStr          = (new DateTimeImmutable('now', $tzJakarta))->format('Y-m-d');
+$tglAmbilStr         = $tsMulai ? (new DateTimeImmutable('@' . $tsMulai))->setTimezone($tzJakarta)->format('Y-m-d') : $hariIniStr;
+$tglAmbilLabel       = $tsMulai ? (new DateTimeImmutable('@' . $tsMulai))->setTimezone($tzJakarta)->format('d/m/Y') : '-';
+$jadwalAmbilTerlewat = (in_array($statusTrans, ['menunggu_verifikasi', 'menunggu_diambil'], true) && $hariIniStr > $tglAmbilStr);
+$belumHariHAmbil     = (in_array($statusTrans, ['menunggu_verifikasi', 'menunggu_diambil'], true) && $hariIniStr < $tglAmbilStr);
+
 // ── Aturan ketersediaan tombol aksi beserta alasan bila nonaktif ─────────────
 // 1. Simpan Jaminan
-$bolehSimpanJaminan = in_array($statusTrans, ['menunggu_verifikasi', 'menunggu_diambil', 'disewa'], true);
-$alasanJaminan      = $bolehSimpanJaminan
-    ? 'Simpan atau perbarui 3 kartu identitas fisik penyewa.'
-    : 'Tidak dapat diubah karena transaksi sudah berstatus ' . ucfirst($statusTrans) . '.';
+$bolehSimpanJaminan = in_array($statusTrans, ['menunggu_verifikasi', 'menunggu_diambil', 'disewa'], true) && !$jadwalAmbilTerlewat;
+if ($jadwalAmbilTerlewat) {
+    $alasanJaminan = 'Nonaktif: Jadwal pengambilan (' . $tglAmbilLabel . ') sudah terlewat. Silakan batalkan transaksi.';
+} elseif ($bolehSimpanJaminan) {
+    $alasanJaminan = 'Simpan atau perbarui 3 kartu identitas fisik penyewa.';
+} else {
+    $alasanJaminan = 'Tidak dapat diubah karena transaksi sudah berstatus ' . ucfirst($statusTrans) . '.';
+}
 
 // 2. Setujui (menunggu_verifikasi -> menunggu_diambil)
-$bolehSetujui = ($statusTrans === 'menunggu_verifikasi');
-if ($statusTrans !== 'menunggu_verifikasi') {
+$bolehSetujui = ($statusTrans === 'menunggu_verifikasi' && !$jadwalAmbilTerlewat);
+if ($jadwalAmbilTerlewat && $statusTrans === 'menunggu_verifikasi') {
+    $alasanSetujui = 'Nonaktif: Jadwal pengambilan (' . $tglAmbilLabel . ') sudah terlewat. Silakan batalkan transaksi.';
+} elseif ($statusTrans !== 'menunggu_verifikasi') {
     $alasanSetujui = 'Nonaktif: Hanya berlaku untuk transaksi berstatus Menunggu Verifikasi (status saat ini: ' . ucfirst(str_replace('_', ' ', $statusTrans)) . ').';
 } else {
     $alasanSetujui = 'Verifikasi bukti bayar awal dan setujui pesanan menjadi Menunggu Diambil.';
 }
 
-// 3. Tandai Lunas (Khusus Pelunasan DP 50% di Toko sebelum barang diambil)
-$bolehTandaiLunas = ($isDp50 && !$sudahLunas && $statusTrans === 'menunggu_diambil');
-if (!$isDp50) {
+// 3. Tandai Lunas (Khusus Pelunasan DP 50% di Toko sebelum barang diambil, wajib jaminan lengkap)
+$bolehTandaiLunas = ($isDp50 && !$sudahLunas && $statusTrans === 'menunggu_diambil' && $jaminanLengkap && !$jadwalAmbilTerlewat);
+if ($jadwalAmbilTerlewat) {
+    $alasanLunas = 'Nonaktif: Jadwal pengambilan (' . $tglAmbilLabel . ') sudah terlewat. Silakan batalkan transaksi.';
+} elseif (!$isDp50) {
     $alasanLunas = 'Nonaktif: Pelunasan di halaman transaksi hanya berlaku untuk skema DP 50%.';
 } elseif ($sudahLunas) {
     $alasanLunas = 'Nonaktif: Pembayaran sewa sudah berstatus Lunas.';
 } elseif ($statusTrans === 'menunggu_verifikasi') {
-    $alasanLunas = 'Nonaktif: Setujui booking terlebih dahulu sebelum mencatat pelunasan di toko.';
+    $alasanLunas = 'Nonaktif: Setujui pembayaran terlebih dahulu sebelum mencatat pelunasan di toko.';
 } elseif ($statusTrans === 'disewa') {
     $alasanLunas = 'Nonaktif: Pelunasan DP 50% sudah selesai. Jika terdapat denda, verifikasi pembayaran dilakukan di halaman Pengembalian.';
 } elseif (in_array($statusTrans, ['dibatalkan', 'selesai'], true)) {
     $alasanLunas = 'Nonaktif: Transaksi sudah berstatus ' . ucfirst($statusTrans) . '.';
+} elseif (!$jaminanLengkap) {
+    $alasanLunas = 'Nonaktif: Catat dan simpan 3 kartu jaminan terlebih dahulu sebelum menandai lunas.';
 } else {
     $alasanLunas = 'Catat pelunasan sisa tagihan 50% yang dibayarkan tunai/transfer di toko.';
 }
 
 // 4. Mulai Sewa / Serahkan Barang (menunggu_diambil -> disewa)
-$bolehMulaiSewa = ($statusTrans === 'menunggu_diambil' && $jaminanLengkap && $sudahLunas);
+$bolehMulaiSewa = ($statusTrans === 'menunggu_diambil' && $jaminanLengkap && $sudahLunas && !$jadwalAmbilTerlewat && !$belumHariHAmbil);
 if ($statusTrans === 'menunggu_verifikasi') {
     $alasanMulaiSewa = 'Nonaktif: Pesanan harus Disetujui terlebih dahulu sebelum barang diserahkan.';
 } elseif ($statusTrans === 'disewa') {
     $alasanMulaiSewa = 'Nonaktif: Barang sudah diserahkan dan sedang dalam masa sewa.';
 } elseif (in_array($statusTrans, ['selesai', 'dibatalkan'], true)) {
     $alasanMulaiSewa = 'Nonaktif: Transaksi sudah berstatus ' . ucfirst($statusTrans) . '.';
+} elseif ($jadwalAmbilTerlewat) {
+    $alasanMulaiSewa = 'Nonaktif: Jadwal pengambilan (' . $tglAmbilLabel . ') sudah terlewat. Silakan batalkan transaksi ini.';
+} elseif ($belumHariHAmbil) {
+    $alasanMulaiSewa = 'Nonaktif: Belum memasuki Hari-H pengambilan (jadwal: ' . $tglAmbilLabel . ').';
 } elseif (!$jaminanLengkap && !$sudahLunas) {
     $alasanMulaiSewa = 'Nonaktif: Jaminan fisik belum lengkap (wajib 3 kartu termasuk 1 KTP) dan pembayaran belum Lunas.';
 } elseif (!$jaminanLengkap) {
@@ -238,6 +260,11 @@ require_once __DIR__ . '/../includes/header_admin.php';
             <span class="badge <?= $sudahLunas ? 'badge-lunas' : 'badge-belum-dibayar' ?> text-xs px-3 py-1">
                 <?= $sudahLunas ? 'Lunas' : e(ucfirst(str_replace('_', ' ', $statusBayar))) ?>
             </span>
+            <?php if ($jadwalAmbilTerlewat): ?>
+                <span class="badge badge-dibatalkan text-xs px-3 py-1">
+                    Jadwal Ambil Terlewat
+                </span>
+            <?php endif; ?>
         </div>
         <p class="text-xs text-gray-500 mt-1">
             Waktu Pemesanan: <strong><?= e(format_tanggal($transaksi['tanggal_waktu_pemesanan'])) ?></strong>
@@ -248,19 +275,6 @@ require_once __DIR__ . '/../includes/header_admin.php';
     </div>
 
     <div class="flex items-center gap-2">
-        <?php if (!empty($linkWaInvoice) && in_array($statusTrans, ['menunggu_diambil', 'disewa'], true)): ?>
-            <a href="<?= e($linkWaInvoice) ?>"
-               target="_blank"
-               rel="noopener noreferrer"
-               class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-colors"
-               title="Kirim Invoice & Rincian Pemesanan via WhatsApp">
-                <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
-                    <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766 0-3.18-2.587-5.771-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.007c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.394.86.174.086.275.072.376-.043.101-.116.433-.506.549-.68.116-.173.231-.145.39-.086s1.011.477 1.184.564.289.13.332.202c.043.073.043.419-.101.824z"/>
-                    <path fill-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 1.93.547 3.731 1.494 5.263L2 22l4.871-1.45a9.98 9.98 0 005.129 1.467c5.523 0 10-4.484 10-10.017C22 6.484 17.523 2 12 2zm0 18.2c-1.637 0-3.155-.494-4.422-1.341l-.317-.213-2.89.859.773-2.825-.231-.334A8.17 8.17 0 013.8 12.017C3.8 7.486 7.478 3.8 12 3.8c4.521 0 8.2 3.686 8.2 8.217 0 4.53-3.679 8.183-8.2 8.183z" clip-rule="evenodd"/>
-                </svg>
-                <span>Kirim Invoice WA</span>
-            </a>
-        <?php endif; ?>
         <?php if (boleh_kirim_reminder_wa($transaksi)): ?>
             <?php
             // Siapkan ringkasan daftar barang untuk reminder
@@ -292,6 +306,81 @@ require_once __DIR__ . '/../includes/header_admin.php';
         <a href="<?= e($urlKembaliDaftar) ?>" class="btn-sekunder">
             <?= $labelKembaliDaftar ?>
         </a>
+    </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     PANDUAN ALUR (STEPPER) AGAR ADMIN TAHU TAHAP SAAT INI
+     ═══════════════════════════════════════════════════════════════════════ -->
+<?php
+$tahap1Selesai = in_array($statusTrans, ['menunggu_diambil', 'disewa', 'selesai'], true);
+$tahap2Selesai = $jaminanLengkap || in_array($statusTrans, ['disewa', 'selesai'], true);
+$tahap3Selesai = $sudahLunas || in_array($statusTrans, ['disewa', 'selesai'], true);
+$tahap4Selesai = in_array($statusTrans, ['disewa', 'selesai'], true);
+
+$daftarLangkah = [
+    ['label' => 'Setujui Pembayaran', 'selesai' => $tahap1Selesai, 'target' => '#panelTindakanAdmin'],
+    ['label' => 'Catat 3 Jaminan', 'selesai' => $tahap2Selesai, 'target' => '#panelJaminanFisik'],
+];
+if ($isDp50) {
+    $daftarLangkah[] = ['label' => 'Tandai Lunas (DP)', 'selesai' => $tahap3Selesai, 'target' => '#panelTindakanAdmin'];
+}
+$daftarLangkah[] = ['label' => 'Mulai Sewa', 'selesai' => $tahap4Selesai, 'target' => '#panelTindakanAdmin'];
+
+$indexAktif = -1;
+$teksLangkahBerikut = 'Semua tahap penyerahan selesai.';
+if ($statusTrans === 'dibatalkan') {
+    $teksLangkahBerikut = 'Transaksi ini telah dibatalkan.';
+} elseif ($jadwalAmbilTerlewat) {
+    $teksLangkahBerikut = 'Jadwal ambil sudah lewat (' . $tglAmbilLabel . '). Silakan batalkan transaksi.';
+} elseif ($statusTrans === 'selesai') {
+    $teksLangkahBerikut = 'Transaksi selesai dan seluruh unit telah dikembalikan.';
+} elseif ($statusTrans === 'disewa') {
+    $teksLangkahBerikut = 'Unit sedang disewa. Tunggu pengembalian barang dari pelanggan.';
+} else {
+    foreach ($daftarLangkah as $i => $l) {
+        if (!$l['selesai']) {
+            $indexAktif = $i;
+            $teksLangkahBerikut = 'Langkah berikutnya: ' . $l['label'];
+            break;
+        }
+    }
+}
+?>
+<div class="card-admin mb-6 !py-4">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <span class="text-xs font-bold uppercase tracking-wider text-gray-500">Alur Pengerjaan Admin</span>
+        <span class="text-xs font-semibold <?= ($statusTrans === 'dibatalkan' || $jadwalAmbilTerlewat) ? 'text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full' : ($indexAktif >= 0 ? 'text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-0.5 rounded-full' : 'text-emerald-700') ?>">
+            <?= e($teksLangkahBerikut) ?>
+        </span>
+    </div>
+    <div class="grid grid-cols-2 <?= count($daftarLangkah) === 4 ? 'md:grid-cols-4' : 'md:grid-cols-3' ?> gap-2.5">
+        <?php foreach ($daftarLangkah as $i => $langkah):
+            $isAktif = ($i === $indexAktif);
+            $kelasLangkah = $langkah['selesai']
+                ? 'border-emerald-200 bg-emerald-50/70 text-emerald-800'
+                : ($isAktif
+                    ? 'border-blue-500 bg-blue-50 text-blue-900 ring-2 ring-blue-200'
+                    : 'border-gray-200 bg-gray-50 text-gray-400');
+            $kelasBulat = $langkah['selesai']
+                ? 'bg-emerald-600 text-white'
+                : ($isAktif
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-gray-200 text-gray-500');
+        ?>
+            <a href="<?= e($langkah['target']) ?>"
+               class="flex items-center gap-2.5 px-3 py-2.5 rounded-xl border transition-all hover:shadow-sm <?= $kelasLangkah ?>">
+                <span class="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold flex-shrink-0 <?= $kelasBulat ?>">
+                    <?= $langkah['selesai'] ? '✓' : ($i + 1) ?>
+                </span>
+                <span class="text-xs font-semibold leading-tight">
+                    <?= e($langkah['label']) ?>
+                    <?php if ($isAktif): ?>
+                        <span class="block text-[10px] font-medium text-blue-600">Lakukan sekarang</span>
+                    <?php endif; ?>
+                </span>
+            </a>
+        <?php endforeach; ?>
     </div>
 </div>
 
@@ -512,13 +601,18 @@ require_once __DIR__ . '/../includes/header_admin.php';
      ═══════════════════════════════════════════════════════════════════════ -->
 <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
 
-    <!-- Kiri (7 Kolom): Daftar Jaminan Tersimpan + Form 3 Baris Jaminan -->
-    <div id="panelJaminanFisik" class="card-admin xl:col-span-7">
+    <!-- Kanan (7 Kolom, tampil di kanan pada layar xl): Daftar Jaminan Tersimpan + Form 3 Baris Jaminan -->
+    <div id="panelJaminanFisik" class="card-admin xl:col-span-7 xl:order-2 <?= ($statusTrans === 'menunggu_diambil' && !$jaminanLengkap && !$jadwalAmbilTerlewat) ? 'ring-2 ring-blue-300' : '' ?>">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
             <div>
-                <h2 class="text-base font-bold text-[#111111]">Jaminan Identitas Fisik</h2>
+                <div class="flex items-center gap-2">
+                    <h2 class="text-base font-bold text-[#111111]">Jaminan Identitas Fisik</h2>
+                    <?php if ($statusTrans === 'menunggu_diambil' && !$jaminanLengkap && !$jadwalAmbilTerlewat): ?>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700">Langkah Saat Ini</span>
+                    <?php endif; ?>
+                </div>
                 <p class="text-xs text-gray-400">
-                    Wajib <strong>1 KTP Asli + 2 Kartu Identitas Pendukung</strong> (diserahkan penyewa di lokasi)
+                    Syarat sebelum Mulai Sewa: wajib <strong>1 KTP Asli + 2 Kartu Identitas Pendukung</strong> (diserahkan penyewa di lokasi)
                 </p>
             </div>
             <span class="badge <?= $jaminanLengkap ? 'badge-lunas' : 'badge-kuning' ?>">
@@ -713,8 +807,8 @@ require_once __DIR__ . '/../includes/header_admin.php';
         </form>
     </div>
 
-    <!-- Kanan (5 Kolom): Panel Tindakan Status Transaksi & Pembayaran -->
-    <div id="panelTindakanAdmin" class="card-admin xl:col-span-5 flex flex-col justify-between">
+    <!-- Kiri (5 Kolom, tampil di kiri pada layar xl): Panel Tindakan Status Transaksi & Pembayaran -->
+    <div id="panelTindakanAdmin" class="card-admin xl:col-span-5 xl:order-1 flex flex-col justify-between">
         <div>
             <div class="flex items-center justify-between mb-1">
                 <h2 class="text-base font-bold text-[#111111]">Tindakan Admin</h2>
@@ -728,26 +822,60 @@ require_once __DIR__ . '/../includes/header_admin.php';
 
             <div class="space-y-4">
 
-                <!-- 1. Setujui Booking (menunggu_verifikasi -> menunggu_diambil) -->
+                <!-- 1. Setujui Pembayaran (menunggu_verifikasi -> menunggu_diambil) -->
                 <div class="p-4 rounded-2xl border <?= $bolehSetujui ? 'border-gray-300 bg-white shadow-sm' : 'border-gray-100 bg-gray-50' ?>">
                     <div class="flex items-center justify-between gap-3">
                         <div>
-                            <div class="text-xs font-bold text-[#111111]">1. Setujui Booking</div>
+                            <div class="flex items-center gap-2">
+                                <div class="text-xs font-bold text-[#111111]">1. Setujui Pembayaran</div>
+                                <?php if ($bolehSetujui): ?>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700">Langkah Saat Ini</span>
+                                <?php endif; ?>
+                            </div>
                             <p class="text-[11px] <?= $bolehSetujui ? 'text-emerald-700 font-medium' : 'text-gray-400' ?> mt-0.5">
                                 <?= e($alasanSetujui) ?>
                             </p>
                         </div>
-                        <form action="<?= e(base_url('transaksi/proses_status.php')) ?>" method="POST">
-                            <?= csrf_field() ?>
-                            <input type="hidden" name="id_transaksi" value="<?= e((string) $idTransaksi) ?>">
-                            <input type="hidden" name="aksi" value="setujui">
-                            <button type="submit"
-                                    <?= !$bolehSetujui ? 'disabled' : '' ?>
-                                    class="btn-utama text-xs py-2 px-4 disabled:opacity-40 disabled:cursor-not-allowed">
-                                Setujui
-                            </button>
-                        </form>
+                        <div class="flex items-center gap-2 flex-shrink-0">
+                            <?php if ($tahap1Selesai): ?>
+                                <span class="w-7 h-7 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center flex-shrink-0"
+                                      title="Booking sudah disetujui"
+                                      aria-label="Booking sudah disetujui">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.8" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/>
+                                    </svg>
+                                </span>
+                            <?php endif; ?>
+                            <form action="<?= e(base_url('transaksi/proses_status.php')) ?>" method="POST">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="id_transaksi" value="<?= e((string) $idTransaksi) ?>">
+                                <input type="hidden" name="aksi" value="setujui">
+                                <button type="submit"
+                                        <?= !$bolehSetujui ? 'disabled' : '' ?>
+                                        class="btn-utama text-xs py-2 px-4 disabled:opacity-40 disabled:cursor-not-allowed">
+                                    Setujui
+                                </button>
+                            </form>
+                        </div>
                     </div>
+                    <?php if (!empty($linkWaInvoice) && in_array($statusTrans, ['menunggu_diambil', 'disewa'], true)): ?>
+                        <div class="mt-3 pt-3 border-t border-gray-200/80 flex items-center justify-between gap-3">
+                            <span class="text-[11px] text-gray-500">
+                                Invoice belum terkirim ke pelanggan?
+                            </span>
+                            <a href="<?= e($linkWaInvoice) ?>"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               class="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold rounded-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-colors whitespace-nowrap"
+                               title="Kirim Invoice & Rincian Pemesanan via WhatsApp">
+                                <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
+                                    <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766 0-3.18-2.587-5.771-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.007c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.394.86.174.086.275.072.376-.043.101-.116.433-.506.549-.68.116-.173.231-.145.39-.086s1.011.477 1.184.564.289.13.332.202c.043.073.043.419-.101.824z"/>
+                                    <path fill-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 1.93.547 3.731 1.494 5.263L2 22l4.871-1.45a9.98 9.98 0 005.129 1.467c5.523 0 10-4.484 10-10.017C22 6.484 17.523 2 12 2zm0 18.2c-1.637 0-3.155-.494-4.422-1.341l-.317-.213-2.89.859.773-2.825-.231-.334A8.17 8.17 0 013.8 12.017C3.8 7.486 7.478 3.8 12 3.8c4.521 0 8.2 3.686 8.2 8.217 0 4.53-3.679 8.183-8.2 8.183z" clip-rule="evenodd"/>
+                                </svg>
+                                <span>Kirim Invoice WA</span>
+                            </a>
+                        </div>
+                    <?php endif; ?>
                 </div>
 
                 <?php if ($isDp50): ?>
@@ -970,7 +1098,7 @@ require_once __DIR__ . '/../includes/header_admin.php';
             </button>
         </div>
         <p class="text-[11px] text-gray-400 mt-3">
-            Jika memilih Nanti Saja, invoice tetap bisa dikirim kapan saja melalui tombol <strong class="text-gray-600">Kirim Invoice WA</strong> di bagian atas halaman ini.
+            Jika memilih Nanti Saja, invoice tetap bisa dikirim kapan saja melalui tombol <strong class="text-gray-600">Kirim Invoice WA</strong> di kotak Tindakan Admin.
         </p>
     </div>
 </div>
