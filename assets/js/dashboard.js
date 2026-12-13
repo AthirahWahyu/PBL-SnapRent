@@ -53,9 +53,9 @@
             const st = String(r.status_transaksi || '');
             const isHarusKembali = r.level_reminder === 'merah' || Boolean(r.mendekati_batas) || Boolean(r.is_wajib_kembali);
             const kelasBaris = isHarusKembali
-                ? 'bg-rose-50/80 border-b border-rose-100 hover:bg-rose-100/60'
+                ? 'bg-rose-100/70 border-l-4 border-l-rose-500 border-b border-rose-200 hover:bg-rose-100'
                 : (st === 'menunggu_verifikasi'
-                    ? 'bg-emerald-50/80 border-b border-emerald-100 hover:bg-emerald-100/60'
+                    ? 'bg-emerald-100/80 border-l-4 border-l-emerald-500 border-b border-emerald-200 hover:bg-emerald-100'
                     : 'border-b border-gray-100 hover:bg-gray-50/80');
             
             const kelasBadge = badgeMap[st] || 'badge-normal';
