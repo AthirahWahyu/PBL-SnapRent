@@ -169,9 +169,6 @@
     font-weight: 600;
     letter-spacing: 0.03em;
     white-space: nowrap;
-    position: sticky;
-    top: 0;
-    z-index: 1;
 }
 .tabel-admin thead th:first-child { border-radius: 10px 0 0 0; }
 .tabel-admin thead th:last-child  { border-radius: 0 10px 0 0; }
@@ -216,7 +213,7 @@
 }
 
 /* Status transaksi */
-.badge-menunggu      { background: #bbf7d0; color: #14532d; }
+.badge-menunggu      { background: #16a34a; color: #ffffff; font-weight: 700; box-shadow: 0 1px 3px rgba(22, 163, 74, 0.35); }
 .badge-disetujui     { background: #dbeafe; color: #1e40af; }
 .badge-disewa        { background: #111111; color: #ffffff; }
 .badge-selesai       { background: #d1fae5; color: #065f46; }
