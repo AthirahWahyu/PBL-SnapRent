@@ -101,6 +101,23 @@ try {
             redirect($urlDetail);
         }
 
+        // Wajib jaminan lengkap (min. 3 kartu termasuk 1 KTP) sebelum menandai lunas
+        $stmtCekJaminan = $pdo->prepare("
+            SELECT COUNT(*) AS total_jaminan,
+                   SUM(CASE WHEN jenis_jaminan = 'KTP' AND TRIM(COALESCE(nomor_identitas, '')) <> '' THEN 1 ELSE 0 END) AS total_ktp
+            FROM jaminan
+            WHERE id_transaksi = :id
+        ");
+        $stmtCekJaminan->execute([':id' => $idTransaksi]);
+        $infoJaminan = $stmtCekJaminan->fetch();
+        $totalJaminan = (int) ($infoJaminan['total_jaminan'] ?? 0);
+        $totalKtp     = (int) ($infoJaminan['total_ktp'] ?? 0);
+        if ($totalJaminan < 3 || $totalKtp < 1) {
+            $pdo->rollBack();
+            flash_set('error', 'Catat dan simpan 3 kartu jaminan (wajib 1 KTP) terlebih dahulu sebelum menandai lunas.');
+            redirect($urlDetail);
+        }
+
         // status_pembayaran dikelola database: catat pelunasan sisa tagihan ke tabel pembayaran
         $stmtUpd = $pdo->prepare("CALL sp_catat_pembayaran(:id, :id_admin, 'pelunasan', 'tunai')");
         $stmtUpd->execute([
