@@ -17,7 +17,8 @@ $aksi               = trim((string) ($_POST['aksi'] ?? ''));
 $id_transaksi       = ambil_int('id_transaksi', 'post');
 $id_barang          = ambil_int('id_barang', 'post');
 $waktu_kembali_raw  = trim((string) ($_POST['waktu_kembali'] ?? ''));
-$kembalikan_jaminan = !empty($_POST['kembalikan_jaminan']);
+$kembalikan_jaminan  = !empty($_POST['kembalikan_jaminan']);
+$terima_semua_barang = !empty($_POST['terima_semua_barang']);
 $bayar_denda        = !empty($_POST['bayar_denda']);
 
 if ($id_transaksi === null || ($aksi !== 'lunasi_dan_selesaikan' && $waktu_kembali_raw === '')) {
@@ -98,10 +99,25 @@ try {
     $pdo->beginTransaction();
 
     if ($aksi !== 'lunasi_dan_selesaikan') {
-        // Cek apakah masih ada unit belum kembali atau tanggal_waktu_aktual_kembali belum tercatat
+        // Cek apakah masih ada unit belum kembali atau jaminan belum dicentang
         $stmtCekBelum = $pdo->prepare("SELECT COUNT(*) FROM detail_transaksi WHERE id_transaksi = :id AND status_pengembalian <> 'dikembalikan'");
         $stmtCekBelum->execute([':id' => $id_transaksi]);
         $jumlahBelum = (int) $stmtCekBelum->fetchColumn();
+
+        if ($jumlahBelum > 0 && !$terima_semua_barang) {
+            $pdo->rollBack();
+            flash_set('error', 'Masih ada ' . $jumlahBelum . ' unit barang yang belum diterima. Centang "Seluruh barang sudah diterima kembali" atau klik "Terima Barang Ini" satu per satu terlebih dahulu.');
+            redirect('pengembalian/kembali.php?id=' . $id_transaksi);
+        }
+
+        $stmtCekJamDitahanAwal = $pdo->prepare("SELECT COUNT(*) FROM jaminan WHERE id_transaksi = :id AND status_jaminan = 'ditahan'");
+        $stmtCekJamDitahanAwal->execute([':id' => $id_transaksi]);
+        $jumlahJamDitahanAwal = (int) $stmtCekJamDitahanAwal->fetchColumn();
+        if ($jumlahJamDitahanAwal > 0 && !$kembalikan_jaminan) {
+            $pdo->rollBack();
+            flash_set('error', 'Kartu identitas jaminan belum ditandai dikembalikan. Centang seluruh kartu jaminan terlebih dahulu sebelum menyelesaikan pengembalian.');
+            redirect('pengembalian/kembali.php?id=' . $id_transaksi);
+        }
 
         if ($jumlahBelum > 0 || empty($trxAwal['tanggal_waktu_aktual_kembali'])) {
             // 1. Panggil stored procedure sp_proses_pengembalian di PostgreSQL
