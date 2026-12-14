@@ -26,6 +26,8 @@ services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
+    ports:
+      - "127.0.0.1:5432:5432"
     environment:
       TZ: Asia/Jakarta
       POSTGRES_DB: ${DB_NAME:-snaprent}
