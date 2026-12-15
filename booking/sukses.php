@@ -326,16 +326,45 @@ document.addEventListener('DOMContentLoaded', function () {
         });
 
         try {
-            await html2pdf()
+            const worker = html2pdf()
                 .set({
                     margin: [8, 8, 8, 8],
                     filename: namaFilePdf,
                     image: { type: 'jpeg', quality: 0.98 },
-                    html2canvas: { scale: 2, useCORS: true, logging: false },
+                    html2canvas: { scale: 2, useCORS: true, logging: false, scrollX: 0, scrollY: 0 },
                     jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
                 })
-                .from(kartuBukti)
-                .save();
+                .from(kartuBukti);
+
+            const canvas = await worker.toCanvas().get('canvas');
+            const pdf = await worker.toPdf().get('pdf');
+
+            if (canvas && pdf) {
+                const totalPages = pdf.internal.getNumberOfPages();
+                for (let i = totalPages; i >= 2; i--) {
+                    pdf.deletePage(i);
+                }
+                pdf.addPage();
+                pdf.deletePage(1);
+
+                const pageW = pdf.internal.pageSize.getWidth();
+                const pageH = pdf.internal.pageSize.getHeight();
+                const margin = 8;
+                const maxW = pageW - margin * 2;
+                const maxH = pageH - margin * 2;
+
+                const ratio = Math.min(maxW / canvas.width, maxH / canvas.height);
+                const renderW = canvas.width * ratio;
+                const renderH = canvas.height * ratio;
+                const posX = (pageW - renderW) / 2;
+                const posY = margin;
+
+                const imgData = canvas.toDataURL('image/jpeg', 0.98);
+                pdf.addImage(imgData, 'JPEG', posX, posY, renderW, renderH);
+                pdf.save(namaFilePdf);
+            } else {
+                await worker.save();
+            }
         } catch (err) {
             window.print();
         } finally {

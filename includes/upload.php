@@ -93,7 +93,7 @@ function _buat_slug(string $teks): string
 }
 
 /**
- * Simpan foto atau dokumen bukti pembayaran yang diunggah ke uploads/pembayaran/.
+ * Simpan foto bukti pembayaran yang diunggah ke uploads/pembayaran/ (hanya JPG/PNG).
  *
  * @param array  $file   Elemen dari $_FILES['bukti_pembayaran']
  * @param string $prefix Awalan nama file (default 'bukti')
@@ -122,19 +122,22 @@ function simpan_bukti_pembayaran(array $file, string $prefix = 'bukti'): string
         throw new RuntimeException('Ukuran file bukti pembayaran melebihi batas maksimal 5 MB.');
     }
 
-    // ── 3. Validasi MIME asli dengan finfo ────────────────────────────────────
+    // ── 3. Validasi ekstensi dan MIME asli dengan finfo ────────────────────────
+    $ekstensiAsal = strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION));
+    if (!in_array($ekstensiAsal, ['jpg', 'jpeg', 'png'], true)) {
+        throw new RuntimeException('Format bukti pembayaran tidak diizinkan. Hanya format JPG dan PNG yang diperbolehkan.');
+    }
+
     $mimeIzin = [
-        'image/jpeg'      => 'jpg',
-        'image/png'       => 'png',
-        'image/webp'      => 'webp',
-        'application/pdf' => 'pdf',
+        'image/jpeg' => 'jpg',
+        'image/png'  => 'png',
     ];
 
     $finfo    = new finfo(FILEINFO_MIME_TYPE);
     $mimeAsli = $finfo->file($file['tmp_name']);
 
     if (!array_key_exists($mimeAsli, $mimeIzin)) {
-        throw new RuntimeException('Format bukti pembayaran tidak diizinkan. Gunakan format JPG, PNG, WEBP, atau PDF.');
+        throw new RuntimeException('Format bukti pembayaran tidak diizinkan. Hanya format JPG dan PNG yang diperbolehkan.');
     }
 
     // ── 4. Buat nama file acak unik ───────────────────────────────────────────

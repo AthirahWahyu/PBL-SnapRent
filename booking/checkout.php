@@ -476,13 +476,13 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="pt-2 border-t border-gray-100 space-y-2">
                 <label for="bukti_pembayaran" class="form-label flex items-center justify-between">
                     <span>Unggah Bukti Pembayaran <span class="text-red-600">*</span></span>
-                    <span class="text-[11px] text-gray-400 font-normal">Maksimal 5 MB (JPG, PNG, WEBP, PDF)</span>
+                    <span class="text-[11px] text-gray-400 font-normal">Maksimal 5 MB (JPG, PNG)</span>
                 </label>
                 <div class="relative">
                     <input type="file"
                            id="bukti_pembayaran"
                            name="bukti_pembayaran"
-                           accept="image/jpeg,image/png,image/webp,application/pdf"
+                           accept=".jpg,.jpeg,.png,image/jpeg,image/png"
                            class="form-input py-2 text-xs cursor-pointer file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#111111] file:text-white hover:file:bg-black"
                            required>
                 </div>
