@@ -457,10 +457,10 @@ require_once __DIR__ . '/../includes/header.php';
                     Pindai QRIS SnapRent:
                 </div>
                 <div class="flex flex-col sm:flex-row items-center gap-4 p-3.5 rounded-xl bg-white border border-gray-200 shadow-sm">
-                    <div class="w-36 h-36 shrink-0 bg-white border border-gray-200 rounded-xl p-2 flex items-center justify-center">
-                        <img src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=SnapRent-Official-Pembayaran"
+                    <div class="w-40 h-40 shrink-0 bg-white border border-gray-200 rounded-xl p-2 flex items-center justify-center">
+                        <img src="<?= e(base_url('uploads/qris-snaprent.jpeg')) ?>"
                              alt="QRIS SnapRent"
-                             class="w-full h-full object-contain">
+                             class="w-full h-full object-contain rounded-lg">
                     </div>
                     <div class="space-y-1.5 text-center sm:text-left flex-1">
                         <span class="text-sm font-bold text-[#111111] block">SnapRent Official</span>
@@ -476,13 +476,13 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="pt-2 border-t border-gray-100 space-y-2">
                 <label for="bukti_pembayaran" class="form-label flex items-center justify-between">
                     <span>Unggah Bukti Pembayaran <span class="text-red-600">*</span></span>
-                    <span class="text-[11px] text-gray-400 font-normal">Maksimal 5 MB (JPG, PNG, WEBP, PDF)</span>
+                    <span class="text-[11px] text-gray-400 font-normal">Maksimal 5 MB (JPG, PNG)</span>
                 </label>
                 <div class="relative">
                     <input type="file"
                            id="bukti_pembayaran"
                            name="bukti_pembayaran"
-                           accept="image/jpeg,image/png,image/webp,application/pdf"
+                           accept=".jpg,.jpeg,.png,image/jpeg,image/png"
                            class="form-input py-2 text-xs cursor-pointer file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#111111] file:text-white hover:file:bg-black"
                            required>
                 </div>

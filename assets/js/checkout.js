@@ -94,12 +94,13 @@
                 return false;
             }
 
-            const tipeIzin = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+            const tipeIzin = ['image/jpeg', 'image/png'];
             const namaFile = file.name.toLowerCase();
-            const ekstensiValid = namaFile.endsWith('.jpg') || namaFile.endsWith('.jpeg') || namaFile.endsWith('.png') || namaFile.endsWith('.webp') || namaFile.endsWith('.pdf');
+            const ekstensiValid = namaFile.endsWith('.jpg') || namaFile.endsWith('.jpeg') || namaFile.endsWith('.png');
+            const mimeValid = file.type === '' ? true : tipeIzin.includes(file.type);
 
-            if (!tipeIzin.includes(file.type) && !ekstensiValid) {
-                setError(errBukti, inputBukti, 'Format file tidak diizinkan. Gunakan JPG, PNG, WEBP, atau PDF.');
+            if (!mimeValid || !ekstensiValid) {
+                setError(errBukti, inputBukti, 'Format file tidak diizinkan. Hanya format JPG dan PNG yang diperbolehkan.');
                 return false;
             }
 
@@ -124,7 +125,11 @@
                 const file = inputBukti.files && inputBukti.files[0];
 
                 if (!ok || !file) {
-                    if (previewContainer) previewContainer.classList.add('hidden');
+                    inputBukti.value = '';
+                    if (previewContainer) {
+                        previewContainer.classList.add('hidden');
+                        previewContainer.classList.remove('flex');
+                    }
                     return;
                 }
 

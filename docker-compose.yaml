@@ -1,0 +1,63 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    expose:
+      - "80"
+    environment:
+      TZ: Asia/Jakarta
+      APP_URL: ${APP_URL:-https://snaprent.web.id}
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-snaprent}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASS: ${DB_PASS:-snaprent123}
+    volumes:
+      - uploads_data:/var/www/html/uploads
+      - config_data:/var/www/html/config
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - snaprent-net
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      TZ: Asia/Jakarta
+      POSTGRES_DB: ${DB_NAME:-snaprent}
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASS:-snaprent123}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./sql/schema/01_create_tables.sql:/docker-entrypoint-initdb.d/01_create_tables.sql:ro
+      - ./sql/schema/02_constraints_indexes.sql:/docker-entrypoint-initdb.d/02_constraints_indexes.sql:ro
+      - ./sql/schema/03_views_functions_triggers.sql:/docker-entrypoint-initdb.d/03_views_functions_triggers.sql:ro
+      - ./sql/seeds/00_admin.sql:/docker-entrypoint-initdb.d/04_admin.sql:ro
+      - ./sql/seeds/01_kategori.sql:/docker-entrypoint-initdb.d/05_kategori.sql:ro
+      - ./sql/seeds/02_barang.sql:/docker-entrypoint-initdb.d/06_barang.sql:ro
+      - ./sql/seeds/03_denda.sql:/docker-entrypoint-initdb.d/07_denda.sql:ro
+      - ./sql/migration/pengembalianPerItem.sql:/docker-entrypoint-initdb.d/08_pengembalianPerItem.sql:ro
+      - ./sql/migration/dendaProgresif50kPlusSewa.sql:/docker-entrypoint-initdb.d/09_dendaProgresif50kPlusSewa.sql:ro
+      - ./sql/migration/syaratKetentuan.sql:/docker-entrypoint-initdb.d/10_syaratKetentuan.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-snaprent}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - snaprent-net
+
+volumes:
+  pgdata:
+  uploads_data:
+  config_data:
+
+networks:
+  snaprent-net:
+    driver: bridge
