@@ -458,7 +458,7 @@ require_once __DIR__ . '/../includes/header.php';
                 </div>
                 <div class="flex flex-col sm:flex-row items-center gap-4 p-3.5 rounded-xl bg-white border border-gray-200 shadow-sm">
                     <div class="w-40 h-40 shrink-0 bg-white border border-gray-200 rounded-xl p-2 flex items-center justify-center">
-                        <img src="<?= e(base_url('uploads/qris-snaprent.jpeg')) ?>"
+                        <img src="<?= e(base_url('assets/images/qris-snaprent.jpeg')) ?>"
                              alt="QRIS SnapRent"
                              class="w-full h-full object-contain rounded-lg">
                     </div>
