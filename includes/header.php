@@ -36,7 +36,7 @@ $menuPelanggan = [
     [
         'href'  => base_url('index.php'),
         'label' => 'Katalog',
-        'aktif' => ($scriptSaatIni === 'index.php' && !str_contains($uriPath, '/dashboard/') && !str_contains($uriPath, '/laporan/') && !str_contains($uriPath, '/pengaturan/')),
+        'aktif' => ($scriptSaatIni === 'index.php' && !str_contains($uriPath, '/dashboard/') && !str_contains($uriPath, '/laporan/') && !str_contains($uriPath, '/pengaturan/') && !str_contains($uriPath, '/riwayat/')),
     ],
     [
         'href'  => base_url('tentang.php'),

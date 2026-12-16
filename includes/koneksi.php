@@ -1,4 +1,5 @@
 <?php
+date_default_timezone_set('Asia/Jakarta');
 // Backend (Rafi' / Isya): Koneksi PDO PostgreSQL
 
 // Pastikan .env dimuat meskipun koneksi.php dipanggil sebelum helpers.php

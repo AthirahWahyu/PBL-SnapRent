@@ -191,10 +191,10 @@ require_once __DIR__ . '/../includes/header.php';
                             <span class="font-semibold text-slate-800"><?= e($labelMetode) ?></span>
                             <span class="block text-[11px] text-slate-500"><?= e($labelSkema) ?></span>
                             <?php if (!empty($trx['path_bukti_pembayaran'])): ?>
-                                <a href="<?= e(base_url($trx['path_bukti_pembayaran'])) ?>" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:underline mt-1.5 no-print">
+                                <button type="button" onclick="bukaModalBukti('<?= e(base_url($trx['path_bukti_pembayaran'])) ?>')" class="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:underline mt-1.5 no-print bg-transparent border-0 p-0 cursor-pointer">
                                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-                                    Lihat Bukti Pembayaran yang Diunggah ↗
-                                </a>
+                                    Lihat Bukti Pembayaran yang Diunggah
+                                </button>
                             <?php endif; ?>
                         </div>
                     </div>
@@ -376,6 +376,33 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 });
+</script>
+
+<!-- Modal Pratinjau Bukti Pembayaran -->
+<div id="modalBuktiBayar" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 p-4 no-print" onclick="if(event.target===this) tutupModalBukti()">
+    <div class="relative max-w-lg w-full bg-white rounded-2xl p-4 shadow-2xl">
+        <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-bold text-gray-900">Bukti Pembayaran</h3>
+            <button type="button" onclick="tutupModalBukti()" class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center text-gray-600 cursor-pointer border-0">&times;</button>
+        </div>
+        <div class="bg-gray-50 rounded-xl overflow-hidden flex items-center justify-center max-h-[75vh]">
+            <img id="imgModalBuktiBayar" src="" alt="Bukti Pembayaran" class="max-w-full max-h-[75vh] object-contain">
+        </div>
+    </div>
+</div>
+<script>
+function bukaModalBukti(url) {
+    const modal = document.getElementById('modalBuktiBayar');
+    document.getElementById('imgModalBuktiBayar').src = url;
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+function tutupModalBukti() {
+    const modal = document.getElementById('modalBuktiBayar');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+    document.getElementById('imgModalBuktiBayar').src = '';
+}
 </script>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>
