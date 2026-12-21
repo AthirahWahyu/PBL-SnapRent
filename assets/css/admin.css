@@ -403,6 +403,28 @@
     box-shadow: 0 8px 28px rgba(15, 23, 42, 0.04);
     padding: 24px 26px;
 }
+.card-admin--compact {
+    border-radius: 18px;
+    padding: 14px 16px;
+}
+
+/* Tabel kompak khusus halaman transaksi yang memiliki banyak kolom */
+.tabel-admin--compact {
+    font-size: 0.72rem;
+}
+.tabel-admin--compact thead th {
+    padding: 8px 7px;
+    font-size: 0.68rem;
+    letter-spacing: 0.01em;
+}
+.tabel-admin--compact tbody td {
+    padding: 7px 7px;
+    line-height: 1.3;
+}
+.tabel-admin--compact .badge {
+    padding: 2px 8px;
+    font-size: 0.64rem;
+}
 
 /* ══════════════════════════════════════════════════════════════════════════
    FORM
@@ -444,9 +466,7 @@
 }
 .animate-fade-in { animation: fadeIn 0.25s ease forwards; }
 
-@media (max-width: 1023px) {
-    .tabel-wrapper { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-}
+.tabel-wrapper { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 
 .line-clamp-2 {
     display: -webkit-box;
