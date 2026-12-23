@@ -132,10 +132,12 @@ $jadwalAmbilTerlewat = (in_array($statusTrans, ['menunggu_verifikasi', 'menunggu
 $belumHariHAmbil     = (in_array($statusTrans, ['menunggu_verifikasi', 'menunggu_diambil'], true) && $hariIniStr < $tglAmbilStr);
 
 // ── Aturan ketersediaan tombol aksi beserta alasan bila nonaktif ─────────────
-// 1. Simpan Jaminan
-$bolehSimpanJaminan = in_array($statusTrans, ['menunggu_verifikasi', 'menunggu_diambil', 'disewa'], true) && !$jadwalAmbilTerlewat;
+// 1. Simpan Jaminan (hanya dapat diisi setelah transaksi disetujui)
+$bolehSimpanJaminan = in_array($statusTrans, ['menunggu_diambil', 'disewa'], true) && !$jadwalAmbilTerlewat;
 if ($jadwalAmbilTerlewat) {
     $alasanJaminan = 'Nonaktif: Jadwal pengambilan (' . $tglAmbilLabel . ') sudah terlewat. Silakan batalkan transaksi.';
+} elseif ($statusTrans === 'menunggu_verifikasi') {
+    $alasanJaminan = 'Nonaktif: Setujui transaksi terlebih dahulu sebelum mengisi jaminan identitas fisik.';
 } elseif ($bolehSimpanJaminan) {
     $alasanJaminan = 'Simpan atau perbarui 3 kartu identitas fisik penyewa.';
 } else {
@@ -836,7 +838,7 @@ if ($statusTrans === 'dibatalkan') {
                                 <?= e($alasanSetujui) ?>
                             </p>
                         </div>
-                        <div class="flex items-center gap-2 flex-shrink-0">
+                        <div class="flex flex-wrap items-center justify-end gap-2 flex-shrink-0">
                             <?php if ($tahap1Selesai): ?>
                                 <span class="w-7 h-7 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center flex-shrink-0"
                                       title="Booking sudah disetujui"
@@ -854,6 +856,22 @@ if ($statusTrans === 'dibatalkan') {
                                         <?= !$bolehSetujui ? 'disabled' : '' ?>
                                         class="btn-utama text-xs py-2 px-4 disabled:opacity-40 disabled:cursor-not-allowed">
                                     Setujui
+                                </button>
+                            </form>
+                            <form id="formBatalkanTransaksi"
+                                  action="<?= e(base_url('transaksi/proses_status.php')) ?>"
+                                  method="POST">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="id_transaksi" value="<?= e((string) $idTransaksi) ?>">
+                                <input type="hidden" name="aksi" value="batalkan">
+                                <button type="button"
+                                        id="btnBukaModalBatal"
+                                        <?= !$bolehBatalkan ? 'disabled' : '' ?>
+                                        class="btn-bahaya-kuat text-xs py-2 px-4 disabled:opacity-40 disabled:cursor-not-allowed">
+                                    <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/>
+                                    </svg>
+                                    <span>Batalkan</span>
                                 </button>
                             </form>
                         </div>
@@ -939,36 +957,6 @@ if ($statusTrans === 'dibatalkan') {
                                     <?= !$bolehMulaiSewa ? 'disabled' : '' ?>
                                     class="btn-utama text-xs py-2 px-4 disabled:opacity-40 disabled:cursor-not-allowed">
                                 Mulai Sewa
-                            </button>
-                        </form>
-                    </div>
-                </div>
-
-                <!-- Batalkan Transaksi -->
-                <div class="p-4 rounded-2xl border-2 transition-all <?= $bolehBatalkan ? 'border-red-300 bg-red-50/70 shadow-sm' : 'border-gray-100 bg-gray-50' ?>">
-                    <div class="flex items-center justify-between gap-3">
-                        <div>
-                            <div class="text-xs font-extrabold text-red-700 flex items-center gap-1.5">
-                                <span><?= $isDp50 ? '4. Batalkan Transaksi' : '3. Batalkan Transaksi' ?></span>
-                            </div>
-                            <p class="text-[11px] <?= $bolehBatalkan ? 'text-red-700 font-medium' : 'text-gray-400' ?> mt-0.5">
-                                <?= e($alasanBatalkan) ?>
-                            </p>
-                        </div>
-                        <form id="formBatalkanTransaksi"
-                              action="<?= e(base_url('transaksi/proses_status.php')) ?>"
-                              method="POST">
-                            <?= csrf_field() ?>
-                            <input type="hidden" name="id_transaksi" value="<?= e((string) $idTransaksi) ?>">
-                            <input type="hidden" name="aksi" value="batalkan">
-                            <button type="button"
-                                    id="btnBukaModalBatal"
-                                    <?= !$bolehBatalkan ? 'disabled' : '' ?>
-                                    class="btn-bahaya-kuat text-xs py-2.5 px-5 disabled:opacity-40 disabled:cursor-not-allowed">
-                                <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/>
-                                </svg>
-                                <span>Batalkan</span>
                             </button>
                         </form>
                     </div>

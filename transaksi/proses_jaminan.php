@@ -88,9 +88,13 @@ try {
         redirect('transaksi/list.php');
     }
 
-    if (!in_array((string) $statusSaatIni, ['menunggu_verifikasi', 'menunggu_diambil', 'disewa'], true)) {
+    if (!in_array((string) $statusSaatIni, ['menunggu_diambil', 'disewa'], true)) {
         $pdo->rollBack();
-        flash_set('error', 'Jaminan tidak dapat diubah karena transaksi sudah berstatus ' . ucfirst((string) $statusSaatIni) . '.');
+        if ((string) $statusSaatIni === 'menunggu_verifikasi') {
+            flash_set('error', 'Jaminan hanya dapat diisi setelah transaksi disetujui terlebih dahulu.');
+        } else {
+            flash_set('error', 'Jaminan tidak dapat diubah karena transaksi sudah berstatus ' . ucfirst((string) $statusSaatIni) . '.');
+        }
         redirect($urlDetail);
     }
 

@@ -695,6 +695,45 @@ body {
     color: var(--teks-sekunder);
 }
 
+@media (max-width: 639px) {
+    .kartu-produk {
+        min-width: 0;
+        overflow: hidden;
+        padding: 0.625rem;
+        border-radius: 14px;
+    }
+    .kartu-produk__baris-status {
+        flex-wrap: wrap;
+        gap: 0.25rem;
+        margin: 0.25rem 0 0.625rem;
+        font-size: 0.7rem;
+    }
+    .kartu-produk__baris-status > span:first-child {
+        white-space: nowrap;
+    }
+    .kartu-produk__baris-status .badge {
+        padding: 0.15rem 0.5rem;
+        font-size: 0.625rem;
+    }
+    .kartu-produk__aksi {
+        gap: 0.35rem;
+    }
+    .kartu-produk__aksi .btn-utama {
+        min-width: 0;
+        padding: 0.45rem 0.35rem;
+        font-size: 0.65rem;
+        line-height: 1.15;
+    }
+    .kartu-produk__aksi .btn-ikon-keranjang {
+        width: 30px;
+        height: 30px;
+    }
+    .kartu-produk__aksi .btn-ikon-keranjang svg {
+        width: 14px;
+        height: 14px;
+    }
+}
+
 /* Keadaan Memuat (Loading State) Katalog */
 .katalog-sedang-memuat {
     opacity: 0.55;

@@ -558,7 +558,6 @@ require_once __DIR__ . '/../includes/header.php';
                            id="setuju_syarat_ketentuan"
                            name="setuju_syarat_ketentuan"
                            value="1"
-                           checked
                            required
                            class="mt-0.5 w-4 h-4 accent-[#111111]">
                     <span>Saya telah membaca dan menyetujui Syarat &amp; Ketentuan yang berlaku di SnapRent.</span>
