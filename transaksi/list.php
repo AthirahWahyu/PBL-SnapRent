@@ -149,10 +149,10 @@ require_once __DIR__ . '/../includes/header_admin.php';
 <!-- ══════════════════════════════════════════════════════════════════════════
      HEADER HALAMAN + TAB FILTER STATUS CEPAT
      ═══════════════════════════════════════════════════════════════════════ -->
-<div class="flex flex-wrap items-center justify-between gap-4 mb-5">
+<div class="flex flex-wrap items-center justify-between gap-3 mb-3">
     <div>
-        <h1 class="text-2xl font-bold text-[#111111] tracking-tight">Daftar Transaksi Penyewaan</h1>
-        <p class="text-xs text-gray-500 mt-1">
+        <h1 class="text-xl font-bold text-[#111111] tracking-tight">Daftar Transaksi Penyewaan</h1>
+        <p class="text-[11px] text-gray-500 mt-0.5">
             Menampilkan <strong><?= e((string) count($daftarTransaksi)) ?></strong> dari
             <strong><?= e((string) $totalBaris) ?></strong> transaksi (diurutkan dari waktu pemesanan terbaru)
         </p>
@@ -160,8 +160,8 @@ require_once __DIR__ . '/../includes/header_admin.php';
 
     <?php if ($ringkasanStatus['menunggu_verifikasi'] > 0): ?>
         <a href="<?= e(base_url('transaksi/list.php?status=menunggu_verifikasi')) ?>"
-           class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-xs font-semibold shadow-sm hover:bg-amber-200 transition-colors">
-            <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse"></span>
+           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-semibold shadow-sm hover:bg-amber-200 transition-colors">
+            <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
             <span><?= e((string) $ringkasanStatus['menunggu_verifikasi']) ?> Booking Menunggu Verifikasi</span>
         </a>
     <?php endif; ?>
@@ -170,9 +170,9 @@ require_once __DIR__ . '/../includes/header_admin.php';
 <!-- ══════════════════════════════════════════════════════════════════════════
      FILTER & PENCARIAN
      ═══════════════════════════════════════════════════════════════════════ -->
-<div class="card-admin mb-6">
+<div class="card-admin card-admin--compact mb-3">
     <!-- Tab Pil Status -->
-    <div class="flex flex-wrap items-center gap-2 pb-4 mb-4 border-b border-gray-100">
+    <div class="flex flex-wrap items-center gap-1.5 pb-2.5 mb-2.5 border-b border-gray-100">
         <?php
         $tabStatus = [
             ''                    => ['label' => 'Semua',              'jml' => $totalSemuaStatus],
@@ -187,10 +187,10 @@ require_once __DIR__ . '/../includes/header_admin.php';
             $urlTab   = base_url('transaksi/list.php' . ($keySt !== '' ? '?status=' . urlencode($keySt) : ''));
         ?>
             <a href="<?= e($urlTab) ?>"
-               class="px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors inline-flex items-center gap-1.5
+               class="px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors inline-flex items-center gap-1
                       <?= $aktifTab ? 'bg-[#111111] text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200' ?>">
                 <?php if ($keySt === 'menunggu_verifikasi' && $infoSt['jml'] > 0): ?>
-                    <span class="w-2 h-2 rounded-full <?= $aktifTab ? 'bg-amber-400' : 'bg-amber-500' ?>"></span>
+                    <span class="w-1.5 h-1.5 rounded-full <?= $aktifTab ? 'bg-amber-400' : 'bg-amber-500' ?>"></span>
                 <?php endif; ?>
                 <span><?= e($infoSt['label']) ?></span>
                 <span class="opacity-70">(<?= e((string) $infoSt['jml']) ?>)</span>
@@ -199,20 +199,20 @@ require_once __DIR__ . '/../includes/header_admin.php';
     </div>
 
     <!-- Form Pencarian & Dropdown Status -->
-    <form action="<?= e(base_url('transaksi/list.php')) ?>" method="GET" class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+    <form action="<?= e(base_url('transaksi/list.php')) ?>" method="GET" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
         <div class="sm:col-span-6">
-            <label for="q" class="form-label">Cari Nama Penyewa / No. Telepon / Kode Transaksi</label>
+            <label for="q" class="form-label text-[11px] mb-0.5">Cari Nama Penyewa / No. Telepon / Kode Transaksi</label>
             <input type="text"
                    id="q"
                    name="q"
                    value="<?= e($cari) ?>"
                    placeholder="Contoh: Budi, 0812..., atau #SR-0012"
-                   class="form-input">
+                   class="form-input py-1.5 text-xs">
         </div>
 
         <div class="sm:col-span-4">
-            <label for="status" class="form-label">Filter Status Transaksi</label>
-            <select id="status" name="status" class="form-input">
+            <label for="status" class="form-label text-[11px] mb-0.5">Filter Status Transaksi</label>
+            <select id="status" name="status" class="form-input py-1.5 text-xs">
                 <option value="">Semua Status</option>
                 <option value="menunggu_verifikasi" <?= $status === 'menunggu_verifikasi' ? 'selected' : '' ?>>Menunggu Verifikasi</option>
                 <option value="menunggu_diambil" <?= $status === 'menunggu_diambil' ? 'selected' : '' ?>>Menunggu Diambil</option>
@@ -222,12 +222,12 @@ require_once __DIR__ . '/../includes/header_admin.php';
             </select>
         </div>
 
-        <div class="sm:col-span-2 flex items-center gap-2">
-            <button type="submit" class="btn-utama flex-1 justify-center py-2.5">
+        <div class="sm:col-span-2 flex items-center gap-1.5">
+            <button type="submit" class="btn-utama flex-1 justify-center py-1.5 text-xs">
                 Cari
             </button>
             <?php if ($cari !== '' || $status !== ''): ?>
-                <a href="<?= e(base_url('transaksi/list.php')) ?>" class="btn-sekunder py-2 px-3">
+                <a href="<?= e(base_url('transaksi/list.php')) ?>" class="btn-sekunder py-1.5 px-2.5 text-xs">
                     Reset
                 </a>
             <?php endif; ?>
@@ -238,9 +238,9 @@ require_once __DIR__ . '/../includes/header_admin.php';
 <!-- ══════════════════════════════════════════════════════════════════════════
      TABEL SEMUA TRANSAKSI
      ═══════════════════════════════════════════════════════════════════════ -->
-<div class="card-admin">
+<div class="card-admin card-admin--compact">
     <div class="tabel-wrapper">
-        <table class="tabel-admin">
+        <table class="tabel-admin tabel-admin--compact">
             <thead>
                 <tr>
                     <th>Kode</th>
@@ -288,44 +288,44 @@ require_once __DIR__ . '/../includes/header_admin.php';
                     <tr class="<?= $kelasBaris ?>">
                         <!-- Kode Transaksi -->
                         <td class="whitespace-nowrap">
-                            <div class="flex items-center gap-1.5">
+                            <div class="flex items-center gap-1">
                                 <?php if ($isMenunggu): ?>
-                                    <span class="w-2 h-2 rounded-full bg-amber-500 flex-shrink-0" title="Menunggu Verifikasi"></span>
+                                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500 flex-shrink-0" title="Menunggu Verifikasi"></span>
                                 <?php endif; ?>
-                                <span class="font-mono font-bold text-xs text-[#111111]"><?= e($kodeTrans) ?></span>
+                                <span class="font-mono font-bold text-[11px] text-[#111111]"><?= e($kodeTrans) ?></span>
                             </div>
-                            <div class="text-[10px] text-gray-400 mt-0.5">
-                                Pesan: <?= e(format_tanggal($t['tanggal_waktu_pemesanan'])) ?>
+                            <div class="text-[9px] text-gray-400">
+                                <?= e(format_tanggal($t['tanggal_waktu_pemesanan'])) ?>
                             </div>
                         </td>
 
                         <!-- Penyewa -->
-                        <td class="font-semibold text-gray-900">
+                        <td class="font-semibold text-gray-900 max-w-[90px] truncate" title="<?= e($t['nama_penyewa']) ?>">
                             <?= e($t['nama_penyewa']) ?>
                         </td>
 
                         <!-- Telepon -->
-                        <td class="text-xs text-gray-600 whitespace-nowrap">
+                        <td class="text-[11px] text-gray-600 whitespace-nowrap">
                             <?= e($t['nomor_telepon']) ?>
                         </td>
 
                         <!-- Barang -->
-                        <td class="text-xs text-gray-800 max-w-xs">
+                        <td class="text-[11px] text-gray-800 max-w-[140px]">
                             <span class="line-clamp-2" title="<?= e($t['daftar_barang']) ?>">
                                 <?= e($t['daftar_barang']) ?>
                             </span>
                         </td>
 
                         <!-- Waktu Sewa -->
-                        <td class="text-xs text-gray-700 whitespace-nowrap">
-                            <div><span class="text-gray-400">Mulai:</span> <?= e(format_tanggal($t['tanggal_waktu_rencana_ambil'])) ?></div>
-                            <div><span class="text-gray-400">Kembali:</span> <?= e(format_tanggal($t['tanggal_waktu_rencana_kembali'])) ?></div>
+                        <td class="text-[10px] text-gray-700 whitespace-nowrap leading-tight">
+                            <div><span class="text-gray-400">M:</span> <?= e(format_tanggal($t['tanggal_waktu_rencana_ambil'])) ?></div>
+                            <div><span class="text-gray-400">K:</span> <?= e(format_tanggal($t['tanggal_waktu_rencana_kembali'])) ?></div>
                         </td>
 
                         <!-- Status Pembayaran -->
                         <td class="whitespace-nowrap">
                             <span class="badge <?= $badgeBayar ?>"><?= e($labelBayar) ?></span>
-                            <div class="text-[11px] text-gray-400 mt-0.5"><?= e(ucfirst((string) $t['metode_pembayaran'])) ?></div>
+                            <div class="text-[9px] text-gray-400 mt-0.5"><?= e(ucfirst((string) $t['metode_pembayaran'])) ?></div>
                         </td>
 
                         <!-- Status Transaksi -->
@@ -336,14 +336,14 @@ require_once __DIR__ . '/../includes/header_admin.php';
                         </td>
 
                         <!-- Total Tagihan -->
-                        <td class="text-xs font-bold text-[#111111] whitespace-nowrap">
+                        <td class="text-[11px] font-bold text-[#111111] whitespace-nowrap">
                             <?= e(format_rupiah($t['total_tagihan'])) ?>
                         </td>
 
                         <!-- Aksi -->
                         <td class="text-right whitespace-nowrap">
                             <a href="<?= e(base_url('transaksi/detail.php?id=' . $idTrans)) ?>"
-                               class="<?= $isMenunggu ? 'btn-utama' : 'btn-sekunder' ?> text-xs py-1.5 px-3.5">
+                               class="<?= $isMenunggu ? 'btn-utama' : 'btn-sekunder' ?> text-[11px] py-1 px-2.5">
                                 <?= $isMenunggu ? 'Verifikasi' : 'Detail' ?>
                             </a>
                         </td>
