@@ -245,3 +245,74 @@ if (!function_exists('buat_link_wa_reminder_kembali')) {
         return 'https://wa.me/' . $nomorWa . '?text=' . rawurlencode($pesan);
     }
 }
+
+if (!function_exists('susun_pesan_pembatalan_whatsapp')) {
+    /**
+     * Menyusun teks pesan WhatsApp pemberitahuan pembatalan pesanan beserta alasannya.
+     *
+     * @param array<string, mixed> $transaksi Data baris tabel transaksi + penyewa
+     * @param array<int, array<string, mixed>> $daftarBarang Daftar barang dari detail_transaksi
+     * @param string $alasanBatal Alasan pembatalan yang diinput admin
+     * @param string $namaToko Nama usaha / rental
+     */
+    function susun_pesan_pembatalan_whatsapp(array $transaksi, array $daftarBarang, string $alasanBatal, string $namaToko = 'SnapRent'): string
+    {
+        $idTrans     = (int) ($transaksi['id_transaksi'] ?? 0);
+        $kodeOrder   = sprintf('#SR-%04d', $idTrans);
+        $namaPenyewa = (string) ($transaksi['nama_penyewa'] ?? 'Pelanggan');
+        $rawAmbil    = $transaksi['tanggal_waktu_rencana_ambil'] ?? null;
+        $rawKembali  = $transaksi['tanggal_waktu_rencana_kembali'] ?? null;
+        $tglMulai    = !empty($rawAmbil) ? date('d M Y H:i', strtotime((string) $rawAmbil)) : '-';
+        $tglKembali  = !empty($rawKembali) ? date('d M Y H:i', strtotime((string) $rawKembali)) : '-';
+
+        $teksBarang = '';
+        foreach ($daftarBarang as $b) {
+            $kodeB     = trim((string) ($b['kode_barang'] ?? ''));
+            $namaB     = (string) ($b['nama_barang'] ?? 'Item');
+            $labelUnit = $kodeB !== '' ? "{$namaB} [{$kodeB}]" : $namaB;
+            $teksBarang .= "• {$labelUnit}\n";
+        }
+        $teksBarang = rtrim($teksBarang);
+
+        $alasanBersih = trim($alasanBatal) !== '' ? trim($alasanBatal) : 'Pesanan tidak memenuhi ketentuan yang berlaku.';
+
+        $pesan = "Halo Sdr/i *{$namaPenyewa}*,\n\n";
+        $pesan .= "Mohon maaf, pesanan Anda di *{$namaToko}* telah *DIBATALKAN*.\n\n";
+        $pesan .= "🧾 *RINCIAN PEMBATALAN PESANAN*\n";
+        $pesan .= "----------------------------------------\n";
+        $pesan .= "No. Pesanan   : *{$kodeOrder}*\n";
+        $pesan .= "Jadwal Ambil  : {$tglMulai}\n";
+        $pesan .= "Jadwal Kembali: {$tglKembali}\n";
+        $pesan .= "Status Order  : *Dibatalkan* ❌\n";
+        $pesan .= "Alasan        : *{$alasanBersih}*\n";
+        $pesan .= "----------------------------------------\n";
+        if ($teksBarang !== '') {
+            $pesan .= "\n📦 *Rincian Barang:*\n{$teksBarang}\n";
+        }
+        $pesan .= "\nJika ada pertanyaan atau ingin melakukan pemesanan ulang, silakan hubungi kami kembali. Terima kasih.\n\n";
+        $pesan .= "Salam hangat,\n*{$namaToko}*";
+
+        return $pesan;
+    }
+}
+
+if (!function_exists('buat_link_wa_pembatalan')) {
+    /**
+     * Menghasilkan URL wa.me untuk pemberitahuan pembatalan pesanan.
+     *
+     * @param array<string, mixed> $transaksi
+     * @param array<int, array<string, mixed>> $daftarBarang
+     * @param string $alasanBatal
+     * @param string $namaToko
+     */
+    function buat_link_wa_pembatalan(array $transaksi, array $daftarBarang, string $alasanBatal, string $namaToko = 'SnapRent'): string
+    {
+        $nomorWa = format_nomor_whatsapp((string) ($transaksi['nomor_telepon'] ?? ''));
+        if ($nomorWa === '') {
+            return '';
+        }
+
+        $pesan = susun_pesan_pembatalan_whatsapp($transaksi, $daftarBarang, $alasanBatal, $namaToko);
+        return 'https://wa.me/' . $nomorWa . '?text=' . rawurlencode($pesan);
+    }
+}

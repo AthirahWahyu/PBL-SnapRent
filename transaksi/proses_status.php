@@ -226,12 +226,30 @@ try {
 
     // ── Aksi 4: Batalkan (menunggu_verifikasi | menunggu_diambil -> dibatalkan) ─
     if ($aksi === 'batalkan') {
+        $alasanBatal = trim((string) ($_POST['alasan_pembatalan'] ?? ''));
+
         // sp_batalkan_booking: status_pembayaran menjadi 'ditolak' atau 'hangus' sesuai tahap
         $stmtUpd = $pdo->prepare('CALL sp_batalkan_booking(:id, :id_admin)');
         $stmtUpd->execute([
             ':id'       => $idTransaksi,
             ':id_admin' => $idAdmin,
         ]);
+
+        // Simpan alasan pembatalan di kolom pembayaran.catatan_pembayaran (tanpa ubah skema DB)
+        if ($alasanBatal !== '') {
+            $stmtAlasan = $pdo->prepare("
+                UPDATE pembayaran
+                   SET catatan_pembayaran = CASE
+                       WHEN COALESCE(catatan_pembayaran, '') = '' THEN :catatan
+                       ELSE catatan_pembayaran || E'\n' || :catatan
+                   END
+                 WHERE id_transaksi = :id
+            ");
+            $stmtAlasan->execute([
+                ':catatan' => '[Dibatalkan] ' . $alasanBatal,
+                ':id'      => $idTransaksi,
+            ]);
+        }
 
         // Kembalikan status jaminan bila sudah sempat dicatat
         $stmtJmBack = $pdo->prepare("
@@ -244,6 +262,50 @@ try {
         $stmtJmBack->execute([':id' => $idTransaksi]);
 
         $pdo->commit();
+
+        // Susun link WhatsApp pemberitahuan pembatalan sesuai alasan yang diinput admin
+        try {
+            $stmtFetch = $pdo->prepare('
+                SELECT t.*, p.nama_penyewa, p.nomor_telepon
+                FROM transaksi t
+                JOIN penyewa p ON p.id_penyewa = t.id_penyewa
+                WHERE t.id_transaksi = :id
+                LIMIT 1
+            ');
+            $stmtFetch->execute([':id' => $idTransaksi]);
+            $transaksiTerbaru = $stmtFetch->fetch();
+
+            $stmtItems = $pdo->prepare('
+                SELECT b.kode_barang, b.nama_barang
+                FROM detail_transaksi dt
+                JOIN barang b ON b.id_barang = dt.id_barang
+                WHERE dt.id_transaksi = :id
+                ORDER BY dt.id_barang ASC
+            ');
+            $stmtItems->execute([':id' => $idTransaksi]);
+            $itemsTerbaru = $stmtItems->fetchAll();
+
+            $alasanWa = $alasanBatal !== ''
+                ? $alasanBatal
+                : ($statusSaatIni === 'menunggu_verifikasi'
+                    ? 'Bukti pembayaran tidak valid / nominal tidak sesuai.'
+                    : 'Dibatalkan karena customer sudah melewati batas waktu pengambilan.');
+
+            if ($transaksiTerbaru && !empty($transaksiTerbaru['nomor_telepon'])) {
+                $linkWaBatal = buat_link_wa_pembatalan($transaksiTerbaru, $itemsTerbaru, $alasanWa);
+                if ($linkWaBatal !== '') {
+                    $_SESSION['kirim_wa_batal'] = [
+                        'link'          => $linkWaBatal,
+                        'nama_penyewa'  => $transaksiTerbaru['nama_penyewa'],
+                        'nomor_telepon' => $transaksiTerbaru['nomor_telepon'],
+                        'alasan'        => $alasanWa,
+                    ];
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('[SnapRent] Gagal generate link WA pembatalan: ' . $e->getMessage());
+        }
+
         flash_set('sukses', 'Transaksi berhasil dibatalkan.');
         redirect($urlDetail);
     }

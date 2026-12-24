@@ -197,7 +197,18 @@ if ($statusTrans === 'menunggu_verifikasi') {
 }
 
 // 5. Batalkan (hanya dari menunggu_verifikasi atau menunggu_diambil)
-$bolehBatalkan = in_array($statusTrans, ['menunggu_verifikasi', 'menunggu_diambil'], true);
+$bolehBatalkan       = in_array($statusTrans, ['menunggu_verifikasi', 'menunggu_diambil'], true);
+$bolehBatalkanTahap1 = ($statusTrans === 'menunggu_verifikasi');
+$bolehBatalkanTahap2 = ($statusTrans === 'menunggu_diambil');
+if ($statusTrans === 'menunggu_verifikasi') {
+    $defaultAlasanBatal = !empty($jadwalAmbilLewat)
+        ? 'Jadwal pengambilan sudah terlewat.'
+        : 'Bukti pembayaran tidak valid / nominal tidak sesuai.';
+} elseif ($statusTrans === 'menunggu_diambil') {
+    $defaultAlasanBatal = 'Dibatalkan karena customer sudah melewati batas waktu pengambilan.';
+} else {
+    $defaultAlasanBatal = '';
+}
 if (!$bolehBatalkan) {
     $alasanBatalkan = 'Nonaktif: Pembatalan hanya diizinkan dari status Menunggu Verifikasi atau Menunggu Diambil.';
 } else {
@@ -238,6 +249,12 @@ $waAutoKirim = null;
 if (!empty($_SESSION['kirim_wa_invoice'])) {
     $waAutoKirim = $_SESSION['kirim_wa_invoice'];
     unset($_SESSION['kirim_wa_invoice']);
+}
+
+$waAutoBatal = null;
+if (!empty($_SESSION['kirim_wa_batal'])) {
+    $waAutoBatal = $_SESSION['kirim_wa_batal'];
+    unset($_SESSION['kirim_wa_batal']);
 }
 
 // Link WA invoice (dapat dikirim kapan saja oleh admin jika status sudah disetujui / aktif)
@@ -864,9 +881,10 @@ if ($statusTrans === 'dibatalkan') {
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="id_transaksi" value="<?= e((string) $idTransaksi) ?>">
                                 <input type="hidden" name="aksi" value="batalkan">
+                                <input type="hidden" name="alasan_pembatalan" id="inputAlasanBatalHidden" value="">
                                 <button type="button"
                                         id="btnBukaModalBatal"
-                                        <?= !$bolehBatalkan ? 'disabled' : '' ?>
+                                        <?= !$bolehBatalkanTahap1 ? 'disabled' : '' ?>
                                         class="btn-bahaya-kuat text-xs py-2 px-4 disabled:opacity-40 disabled:cursor-not-allowed">
                                     <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/>
@@ -960,6 +978,21 @@ if ($statusTrans === 'dibatalkan') {
                             </button>
                         </form>
                     </div>
+                    <?php if ($bolehBatalkanTahap2): ?>
+                        <div class="mt-3 pt-3 border-t border-gray-200/80 flex flex-wrap items-center justify-between gap-3">
+                            <span class="text-[11px] text-gray-500">
+                                Customer telat atau tidak mengambil barang?
+                            </span>
+                            <button type="button"
+                                    id="btnBukaModalBatalTahap2"
+                                    class="btn-bahaya-kuat text-xs py-2 px-4">
+                                <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/>
+                                </svg>
+                                <span>Batalkan</span>
+                            </button>
+                        </div>
+                    <?php endif; ?>
                 </div>
 
             </div>
@@ -986,9 +1019,21 @@ if ($statusTrans === 'dibatalkan') {
         </div>
 
         <h3 class="text-lg font-extrabold text-gray-900 mb-1.5">Batalkan Transaksi <?= e($kodeOrder) ?>?</h3>
-        <p class="text-xs text-gray-600 mb-5 leading-relaxed">
+        <p class="text-xs text-gray-600 mb-4 leading-relaxed">
             Tindakan ini akan mengubah status pesanan atas nama <strong class="text-gray-900"><?= e($transaksi['nama_penyewa']) ?></strong> menjadi <strong class="text-red-600">Dibatalkan</strong> secara permanen dan mengembalikan kuota stok barang.
         </p>
+
+        <div class="text-left mb-5">
+            <label for="textareaAlasanBatal" class="block text-xs font-bold text-gray-700 mb-1.5">
+                Alasan Pembatalan <span class="text-red-600">*</span>
+            </label>
+            <textarea id="textareaAlasanBatal"
+                      rows="3"
+                      required
+                      placeholder="Tuliskan alasan pembatalan transaksi..."
+                      class="w-full rounded-xl border border-gray-300 px-3 py-2 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500"><?= e($defaultAlasanBatal) ?></textarea>
+            <p id="errAlasanBatal" class="text-[11px] text-red-600 mt-1 hidden" role="alert">Alasan pembatalan wajib diisi.</p>
+        </div>
 
         <div class="flex flex-col sm:flex-row gap-2.5">
             <button type="button"
@@ -1011,16 +1056,22 @@ if ($statusTrans === 'dibatalkan') {
 <script>
     document.addEventListener('DOMContentLoaded', function () {
         const btnBuka   = document.getElementById('btnBukaModalBatal');
+        const btnBuka2  = document.getElementById('btnBukaModalBatalTahap2');
         const modal     = document.getElementById('modalKonfirmasiBatal');
         const btnTutup  = document.getElementById('btnTutupModalBatal');
         const btnLanjut = document.getElementById('btnKonfirmasiBatalFinal');
         const formBatal = document.getElementById('formBatalkanTransaksi');
+        const txtAlasan = document.getElementById('textareaAlasanBatal');
+        const hidAlasan = document.getElementById('inputAlasanBatalHidden');
+        const errAlasan = document.getElementById('errAlasanBatal');
 
-        if (!btnBuka || !modal || !formBatal) return;
+        if (!modal || !formBatal) return;
 
         function bukaModalBatal() {
+            if (errAlasan) errAlasan.classList.add('hidden');
             modal.classList.remove('hidden');
             modal.classList.add('flex');
+            if (txtAlasan) txtAlasan.focus();
         }
 
         function tutupModalBatal() {
@@ -1028,7 +1079,8 @@ if ($statusTrans === 'dibatalkan') {
             modal.classList.remove('flex');
         }
 
-        btnBuka.addEventListener('click', bukaModalBatal);
+        if (btnBuka && !btnBuka.disabled) btnBuka.addEventListener('click', bukaModalBatal);
+        if (btnBuka2) btnBuka2.addEventListener('click', bukaModalBatal);
         if (btnTutup) btnTutup.addEventListener('click', tutupModalBatal);
 
         modal.addEventListener('click', function (e) {
@@ -1037,6 +1089,13 @@ if ($statusTrans === 'dibatalkan') {
 
         if (btnLanjut) {
             btnLanjut.addEventListener('click', function () {
+                const alasan = txtAlasan ? txtAlasan.value.trim() : '';
+                if (!alasan) {
+                    if (errAlasan) errAlasan.classList.remove('hidden');
+                    if (txtAlasan) txtAlasan.focus();
+                    return;
+                }
+                if (hidAlasan) hidAlasan.value = alasan;
                 btnLanjut.disabled = true;
                 if (typeof formBatal.requestSubmit === 'function') {
                     formBatal.requestSubmit();
@@ -1088,6 +1147,50 @@ if ($statusTrans === 'dibatalkan') {
         <p class="text-[11px] text-gray-400 mt-3">
             Jika memilih Nanti Saja, invoice tetap bisa dikirim kapan saja melalui tombol <strong class="text-gray-600">Kirim Invoice WA</strong> di kotak Tindakan Admin.
         </p>
+    </div>
+</div>
+<?php endif; ?>
+
+<?php if ($waAutoBatal && !empty($waAutoBatal['link'])): ?>
+<!-- Modal Pop-up Kirim WA Otomatis Pasca Pembatalan -->
+<div id="modalWaBatal" class="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fade-in">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl relative text-center">
+        <div class="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4">
+            <svg class="w-9 h-9 fill-current" viewBox="0 0 24 24">
+                <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766 0-3.18-2.587-5.771-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.007c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.394.86.174.086.275.072.376-.043.101-.116.433-.506.549-.68.116-.173.231-.145.39-.086s1.011.477 1.184.564.289.13.332.202c.043.073.043.419-.101.824z"/>
+                <path fill-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 1.93.547 3.731 1.494 5.263L2 22l4.871-1.45a9.98 9.98 0 005.129 1.467c5.523 0 10-4.484 10-10.017C22 6.484 17.523 2 12 2zm0 18.2c-1.637 0-3.155-.494-4.422-1.341l-.317-.213-2.89.859.773-2.825-.231-.334A8.17 8.17 0 013.8 12.017C3.8 7.486 7.478 3.8 12 3.8c4.521 0 8.2 3.686 8.2 8.217 0 4.53-3.679 8.183-8.2 8.183z" clip-rule="evenodd"/>
+            </svg>
+        </div>
+
+        <h3 class="text-lg font-bold text-gray-900 mb-1">Pesanan Berhasil Dibatalkan</h3>
+        <p class="text-xs text-gray-500 mb-4 leading-relaxed">
+            Kirimkan pemberitahuan pembatalan ke WhatsApp Customer: <br>
+            <strong class="text-gray-800"><?= e($waAutoBatal['nama_penyewa']) ?></strong> (<?= e($waAutoBatal['nomor_telepon']) ?>).
+        </p>
+        <?php if (!empty($waAutoBatal['alasan'])): ?>
+            <div class="text-left text-[11px] bg-red-50 border border-red-100 rounded-xl px-3 py-2 mb-4 text-red-800">
+                <strong>Alasan:</strong> <?= e($waAutoBatal['alasan']) ?>
+            </div>
+        <?php endif; ?>
+
+        <div class="flex flex-col gap-2.5">
+            <a id="btnBukaWaBatal"
+               href="<?= e($waAutoBatal['link']) ?>"
+               target="_blank"
+               rel="noopener noreferrer"
+               class="w-full py-2.5 px-4 rounded-xl text-xs font-bold text-white bg-red-600 hover:bg-red-700 shadow-sm transition-all flex items-center justify-center gap-2">
+                <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
+                    <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766 0-3.18-2.587-5.771-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.007c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.221.774 1.394.86.174.086.275.072.376-.043.101-.116.433-.506.549-.68.116-.173.231-.145.39-.086s1.011.477 1.184.564.289.13.332.202c.043.073.043.419-.101.824z"/>
+                    <path fill-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 1.93.547 3.731 1.494 5.263L2 22l4.871-1.45a9.98 9.98 0 005.129 1.467c5.523 0 10-4.484 10-10.017C22 6.484 17.523 2 12 2zm0 18.2c-1.637 0-3.155-.494-4.422-1.341l-.317-.213-2.89.859.773-2.825-.231-.334A8.17 8.17 0 013.8 12.017C3.8 7.486 7.478 3.8 12 3.8c4.521 0 8.2 3.686 8.2 8.217 0 4.53-3.679 8.183-8.2 8.183z" clip-rule="evenodd"/>
+                </svg>
+                <span>Kirim Pemberitahuan WA Sekarang</span>
+            </a>
+            <button type="button"
+                    onclick="document.getElementById('modalWaBatal').remove();"
+                    class="w-full py-2.5 px-4 rounded-xl text-xs font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 transition-colors cursor-pointer">
+                Nanti Saja
+            </button>
+        </div>
     </div>
 </div>
 <?php endif; ?>
